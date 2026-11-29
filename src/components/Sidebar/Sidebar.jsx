@@ -1,5 +1,6 @@
 import { useContext } from "react";
 import { AppContext } from "../../context/AppContext";
+import Requests from "../Requests/Requests";
 
 function Sidebar() {
 
@@ -24,98 +25,110 @@ function Sidebar() {
   return (
 
     <div style={{
-      width: "300px",
+      width: "100%",
       borderRight: "1px solid #ddd",
       padding: "15px"
     }}>
 
+      {/* SOLICITUDES */}
+      <Requests />
+
+      {/* LISTA DE CONTACTOS */}
       <h2>Mis chats</h2>
 
-      {state.chats?.map(usuario => (
+      {state.chats?.map(usuario => {
 
-        <div
-          key={usuario.id || usuario.uid}
+        const usuarioId = usuario.uid || usuario.id;
 
-          onClick={() =>
-            dispatch({
-              type: "SELECT_CHAT",
-              payload: usuario
-            })
-          }
+        const seleccionado =
+          (state.selectedChat?.uid || state.selectedChat?.id) === usuarioId;
 
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "10px",
-            padding: "12px",
-            marginBottom: "5px",
-            cursor: "pointer",
-            borderRadius: "8px",
-            background:
-              state.selectedChat?.id === usuario.id
+        return (
+
+          <div
+            key={usuarioId}
+
+            onClick={() =>
+              dispatch({
+                type: "SELECT_CHAT",
+                payload: usuario
+              })
+            }
+
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "10px",
+              padding: "12px",
+              marginBottom: "5px",
+              cursor: "pointer",
+              borderRadius: "8px",
+              background: seleccionado
                 ? "#e9e9e9"
                 : "transparent"
-          }}
-        >
-
-          <img
-            src={usuario.photo}
-            alt={usuario.name}
-            width="45"
-            height="45"
-            style={{
-              borderRadius: "50%",
-              objectFit: "cover"
             }}
-          />
+          >
 
-          <div style={{
-            flex: 1,
-            minWidth: 0
-          }}>
+            <img
+              src={usuario.photo || "/default-avatar.png"}
+              alt={usuario.name}
+              width="45"
+              height="45"
+              style={{
+                borderRadius: "50%",
+                objectFit: "cover"
+              }}
+            />
 
             <div style={{
-              display: "flex",
-              justifyContent: "space-between",
-              gap: "5px"
+              flex: 1,
+              minWidth: 0
             }}>
 
-              <strong>{usuario.name}</strong>
-
-              <small style={{
-                color: "#888",
-                whiteSpace: "nowrap"
+              <div style={{
+                display: "flex",
+                justifyContent: "space-between",
+                gap: "5px"
               }}>
-                {formatearHora(usuario.lastMessageAt)}
-              </small>
+
+                <strong>{usuario.name}</strong>
+
+                <small style={{
+                  color: "#888",
+                  whiteSpace: "nowrap"
+                }}>
+                  {formatearHora(usuario.lastMessageAt)}
+                </small>
+
+              </div>
+
+              <p style={{
+                margin: "5px 0 0",
+                color: "#777",
+                fontSize: "13px",
+                overflow: "hidden",
+                whiteSpace: "nowrap",
+                textOverflow: "ellipsis"
+              }}>
+
+                {usuario.lastMessage
+                  ?(
+                      usuario.lastMessageSender === state.user.uid
+                        ?` Vos: ${usuario.lastMessage}`
+                        : usuario.lastMessage
+                    )
+                  : usuario.email
+                }
+
+              </p>
 
             </div>
 
-            <p style={{
-              margin: "5px 0 0",
-              color: "#777",
-              fontSize: "13px",
-              overflow: "hidden",
-              whiteSpace: "nowrap",
-              textOverflow: "ellipsis"
-            }}>
-
-             {usuario.lastMessage
-  ? (
-      usuario.lastMessageSender === state.user.uid
-        ? 'Vos: ${usuario.lastMessage}'
-        : usuario.lastMessage
-    )
-  : usuario.email
-  }
-
-            </p>
-
           </div>
 
-        </div>
+        );
 
-      ))}
+      })}
 
     </div>
 

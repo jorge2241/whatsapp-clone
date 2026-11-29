@@ -22,45 +22,117 @@ function Home() {
   const { state, dispatch } = useContext(AppContext);
   const navigate = useNavigate();
 
-  // Escuchar usuarios registrados
+  // Escuchar usuarios y conversaciones
   useEffect(() => {
-    if (!state.user?.uid) return;
+    const uid = state.user?.uid;
 
+    if (!uid) return;
+
+    let usuariosActuales = [];
+    let conversacionesActuales = [];
+
+    let usuariosCargados = false;
+    let conversacionesCargadas = false;
+
+    const actualizarChats = () => {
+      if (!usuariosCargados || !conversacionesCargadas) return;
+
+      const conversacionesPorUsuario = new Map();
+
+      conversacionesActuales.forEach((chat) => {
+        const otroParticipante = chat.participants?.find(
+          (participante) => participante !== uid
+        );
+
+        if (otroParticipante) {
+          conversacionesPorUsuario.set(otroParticipante, chat);
+        }
+      });
+
+      const contactosActualizados = usuariosActuales.map((usuario) => {
+        const usuarioId = usuario.uid || usuario.id;
+
+        const conversacion = conversacionesPorUsuario.get(usuarioId);
+
+        return {
+          ...usuario,
+          lastMessage: conversacion?.lastMessage || "",
+          lastMessageAt: conversacion?.lastMessageAt || null,
+          lastMessageSender: conversacion?.lastMessageSender || ""
+        };
+      });
+
+      dispatch({
+        type: "SET_CHATS",
+        payload: contactosActualizados
+      });
+    };
+
+    // Escuchar usuarios registrados
     const usuariosRef = collection(db, "users");
 
-    const unsubscribe = onSnapshot(
+    const unsubscribeUsuarios = onSnapshot(
       usuariosRef,
       (snapshot) => {
-        const usuarios = snapshot.docs
+        usuariosActuales = snapshot.docs
           .map((documento) => ({
             id: documento.id,
-            ...documento.data(),
+            ...documento.data()
           }))
-          .filter((usuario) => usuario.id !== state.user.uid);
+          .filter((usuario) => usuario.id !== uid);
 
-        dispatch({
-          type: "SET_CHATS",
-          payload: usuarios,
-        });
+        usuariosCargados = true;
+        actualizarChats();
       },
       (error) => {
         console.error("Error al escuchar usuarios:", error);
       }
     );
 
-    return () => unsubscribe();
+    // Escuchar conversaciones del usuario
+    const chatsRef = collection(db, "chats");
+
+    const chatsQuery = query(
+      chatsRef,
+      where("participants", "array-contains", uid)
+    );
+
+    const unsubscribeChats = onSnapshot(
+      chatsQuery,
+      (snapshot) => {
+        conversacionesActuales = snapshot.docs.map(
+          (documento) => ({
+            id: documento.id,
+            ...documento.data()
+          })
+        );
+
+        conversacionesCargadas = true;
+        actualizarChats();
+      },
+      (error) => {
+        console.error("Error al escuchar conversaciones:", error);
+      }
+    );
+
+    return () => {
+      unsubscribeUsuarios();
+      unsubscribeChats();
+    };
 
   }, [state.user?.uid, dispatch]);
 
   // Escuchar solicitudes recibidas
   useEffect(() => {
-    if (!state.user?.uid) return;
+    const uid = state.user?.uid;
+
+    if (!uid) return;
 
     const solicitudesRef = collection(db, "chatRequests");
 
     const q = query(
       solicitudesRef,
-      where("receiverId", "==", state.user.uid),
+      where("receiverId", "==", uid),
       where("status", "==", "pending")
     );
 
@@ -69,12 +141,12 @@ function Home() {
       (snapshot) => {
         const solicitudes = snapshot.docs.map((documento) => ({
           id: documento.id,
-          ...documento.data(),
+          ...documento.data()
         }));
 
         dispatch({
           type: "SET_REQUESTS",
-          payload: solicitudes,
+          payload: solicitudes
         });
       },
       (error) => {
@@ -105,7 +177,6 @@ function Home() {
   return (
     <div className="home-container">
 
-      {/* PANEL IZQUIERDO */}
       <aside className={`home-sidebar ${
         state.selectedChat ? "sidebar-selected" : ""
       }`}>
@@ -143,7 +214,6 @@ function Home() {
 
       </aside>
 
-      {/* PANEL DERECHO */}
       <main className={`home-chat ${
         state.selectedChat ? "chat-selected" : ""
       }`}>

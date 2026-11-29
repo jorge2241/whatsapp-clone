@@ -10,6 +10,7 @@ import {
   serverTimestamp,
   doc,
   setDoc,
+  getDoc,
 } from "firebase/firestore";
 
 import {
@@ -159,11 +160,12 @@ function Chat() {
     });
   };
 
+  // se cambia  esta   seccion para implementar el REQUESTS
   // Enviar mensaje
   const enviarMensaje = async (e) => {
     e.preventDefault();
 
-    if (!chatId || !usuario?.uid || enviando) return;
+    if (!chatId || !usuario?.uid || !otroUsuarioId || enviando) return;
 
     const texto = mensaje.trim();
 
@@ -173,29 +175,63 @@ function Chat() {
 
     try {
       const chatRef = doc(db, "chats", chatId);
+      const solicitudRef = doc(db, "chatRequests", chatId);
+
+      // Comprobar si ya existe una conversación aceptada
+      const chatSnapshot = await getDoc(chatRef);
+
+      let destino;
+      let destinoRef;
+      let solicitudSnapshot = null;
+
+      if (chatSnapshot.exists()) {
+        // La conversación ya fue aceptada
+        destino = "chats";
+        destinoRef = chatRef;
+      } else {
+        // Comprobar si existe una solicitud pendiente
+        solicitudSnapshot = await getDoc(solicitudRef);
+
+        if (solicitudSnapshot.exists()) {
+          const solicitud = solicitudSnapshot.data();
+
+          if (
+            solicitud.status !== "pending" ||
+            solicitud.senderId !== usuario.uid
+          ) {
+            throw new Error(
+              "Esta solicitud todavía debe ser aceptada por el destinatario."
+            );
+          }
+        } else {
+          // Crear una nueva solicitud
+          await setDoc(solicitudRef, {
+            senderId: usuario.uid,
+            senderName: usuario.name || usuario.displayName || "Usuario",
+            senderPhoto: usuario.photo || usuario.photoURL || "",
+            receiverId: otroUsuarioId,
+            status: "pending",
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        destino = "chatRequests";
+        destinoRef = solicitudRef;
+      }
 
       const mensajesRef = collection(
-        chatRef,
+        destinoRef,
         "messages"
       );
 
       let nuevoMensaje;
 
       if (imagen) {
+        const nombreArchivo =
+       `${Date.now()}_${imagen.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`   ;
 
-        /* hay que poner commillas invertidas        */ 
-         const nombreArchivo =
-        `${Date.now()}_${imagen.name.replace(/[^a-zA-Z0-9._-]/g, "_")}` ;
-
-      //  const nombreArchivo =
-      //    '${Date.now()}_${imagen.name.replace(/[^a-zA-Z0-9._-]/g, "_")}';
-
-        /* hay que poner commillas invertidas        */ 
-         const rutaImagen =
-         `chats/ ${chatId}/${nombreArchivo}`;
-
-       // const rutaImagen =
-       //   chats/'${chatId}/${nombreArchivo}';
+        const rutaImagen =
+          `${destino}/${chatId}/${nombreArchivo}`;
 
         const imagenRef = ref(storage, rutaImagen);
 
@@ -205,8 +241,7 @@ function Chat() {
 
         nuevoMensaje = {
           senderId: usuario.uid,
-          senderName:
-            usuario.name || usuario.displayName || "Usuario",
+          senderName: usuario.name || usuario.displayName || "Usuario",
           type: "image",
           imageUrl,
           fileName: imagen.name,
@@ -216,22 +251,28 @@ function Chat() {
       } else {
         nuevoMensaje = {
           senderId: usuario.uid,
-          senderName:
-            usuario.name || usuario.displayName || "Usuario",
+          senderName: usuario.name || usuario.displayName || "Usuario",
           type: "text",
           text: texto,
           createdAt: serverTimestamp(),
         };
       }
-/* hay que poner commillas invertidas   ''´´ ``   */ 
+
       const ultimoMensaje = imagen
         ? texto
           ? `📷 ${texto}`
           : "📷 Imagen"
         : texto;
 
+      // Guardar mensaje en la colección correspondiente
+      const mensajeGuardado = await addDoc(
+        mensajesRef,
+        nuevoMensaje
+      );
+
+      // Actualizar información de la conversación o solicitud
       await setDoc(
-        chatRef,
+        destinoRef,
         {
           participants: [usuario.uid, otroUsuarioId].sort(),
           lastMessage: ultimoMensaje,
@@ -241,39 +282,27 @@ function Chat() {
         { merge: true }
       );
 
-     // Guardar mensaje en Firebase
-     const mensajeGuardado = await addDoc(
-     mensajesRef,
-     nuevoMensaje
-     );
+      // Actualizar inmediatamente la pantalla si el chat ya existe
+      if (destino === "chats") {
+        setMensajes((prev) => {
+          if (prev.some((msg) => msg.id === mensajeGuardado.id)) {
+            return prev;
+          }
 
-     // Actualizar inmediatamente la pantalla
-      setMensajes((prev) => {
+          return [
+            ...prev,
+            {
+              ...nuevoMensaje,
+              id: mensajeGuardado.id,
+              createdAt: new Date(),
+            },
+          ];
+        });
+      }
 
-  // Evitar mensajes duplicados
-  if (prev.some((msg) => msg.id === mensajeGuardado.id)) {
-    return prev;
-  }
-
-  return [
-    ...prev,
-    {
-      ...nuevoMensaje,
-      id: mensajeGuardado.id,
-      createdAt: new Date(),
-    },
-  ];
-      });
-
-   // Limpiar el cuadro de escritura
-    setMensaje("");
-    setImagen(null);
-                                       
-
-   //   await addDoc(mensajesRef, nuevoMensaje);
-
-  //    setMensaje("");
-   //   setImagen(null);
+      // Limpiar el formulario
+      setMensaje("");
+      setImagen(null);
 
       const inputImagen = document.getElementById(
         "chat-image-input"
@@ -287,13 +316,15 @@ function Chat() {
       console.error("Error real al enviar:", error);
 
       alert(
-        "No se pudo enviar el mensaje. Revisa la consola para conocer el error."
+        error.message ||
+        "No se pudo enviar el mensaje. Revisa la consola."
       );
+
     } finally {
       setEnviando(false);
     }
   };
-
+  
   const estilos = {
     contenedor: {
       display: "flex",
