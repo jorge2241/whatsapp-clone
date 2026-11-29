@@ -4,7 +4,13 @@ import Chat from "../components/Chat/Chat";
 import { useContext, useEffect } from "react";
 import { AppContext } from "../context/AppContext";
 
-import { collection, getDocs } from "firebase/firestore";
+import {
+  collection,
+  onSnapshot,
+  query,
+  where
+} from "firebase/firestore";
+
 import { db, auth } from "../servicios/firebase";
 
 import { signOut } from "firebase/auth";
@@ -16,47 +22,85 @@ function Home() {
   const { state, dispatch } = useContext(AppContext);
   const navigate = useNavigate();
 
-  const obtenerUsuarios = async () => {
-    try {
-      const snapshot = await getDocs(collection(db, "users"));
+  // Escuchar usuarios registrados
+  useEffect(() => {
+    if (!state.user?.uid) return;
 
-      const usuarios = snapshot.docs.map((documento) => ({
-        id: documento.id,
-        ...documento.data(),
-      }));
+    const usuariosRef = collection(db, "users");
+
+    const unsubscribe = onSnapshot(
+      usuariosRef,
+      (snapshot) => {
+        const usuarios = snapshot.docs
+          .map((documento) => ({
+            id: documento.id,
+            ...documento.data(),
+          }))
+          .filter((usuario) => usuario.id !== state.user.uid);
+
+        dispatch({
+          type: "SET_CHATS",
+          payload: usuarios,
+        });
+      },
+      (error) => {
+        console.error("Error al escuchar usuarios:", error);
+      }
+    );
+
+    return () => unsubscribe();
+
+  }, [state.user?.uid, dispatch]);
+
+  // Escuchar solicitudes recibidas
+  useEffect(() => {
+    if (!state.user?.uid) return;
+
+    const solicitudesRef = collection(db, "chatRequests");
+
+    const q = query(
+      solicitudesRef,
+      where("receiverId", "==", state.user.uid),
+      where("status", "==", "pending")
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const solicitudes = snapshot.docs.map((documento) => ({
+          id: documento.id,
+          ...documento.data(),
+        }));
+
+        dispatch({
+          type: "SET_REQUESTS",
+          payload: solicitudes,
+        });
+      },
+      (error) => {
+        console.error("Error al escuchar solicitudes:", error);
+      }
+    );
+
+    return () => unsubscribe();
+
+  }, [state.user?.uid, dispatch]);
+
+  // Cerrar sesión
+  const cerrarSesion = async () => {
+    try {
+      await signOut(auth);
 
       dispatch({
-        type: "SET_CHATS",
-        payload: usuarios,
+        type: "LOGOUT"
       });
+
+      navigate("/");
+
     } catch (error) {
-      console.error("Error al obtener usuarios:", error);
+      console.error("Error al cerrar sesión:", error);
     }
   };
-
-  const cerrarSesion = async () => {
-  try {
-    await signOut(auth);
-
-    dispatch({
-      type: "LOGOUT"
-    });
-
-    navigate("/");
-  } catch (error) {
-    console.error("Error al cerrar sesión:", error);
-  }
-};
-
-// se mejora car de usuarios
-
- useEffect(() => {
-  if (!state.user?.uid) return;
-
-  obtenerUsuarios();
-
-}, [state.user?.uid]);
-
 
   return (
     <div className="home-container">
@@ -67,7 +111,9 @@ function Home() {
       }`}>
 
         <div className="home-user">
+
           <div className="home-user-info">
+
             <img
               src={state.user?.photo || "/default-avatar.png"}
               alt="Foto de perfil"
@@ -78,6 +124,7 @@ function Home() {
               <strong>{state.user?.name}</strong>
               <span>{state.user?.email}</span>
             </div>
+
           </div>
 
           <button
@@ -87,6 +134,7 @@ function Home() {
           >
             <span>↪️</span>
           </button>
+
         </div>
 
         <div className="home-sidebar-content">
@@ -99,14 +147,15 @@ function Home() {
       <main className={`home-chat ${
         state.selectedChat ? "chat-selected" : ""
       }`}>
-       
+
         <Chat
-            key={
+          key={
             state.selectedChat?.uid ||
-             state.selectedChat?.id ||
+            state.selectedChat?.id ||
             "sin-chat"
-           }
-         />
+          }
+        />
+
       </main>
 
     </div>
@@ -114,6 +163,3 @@ function Home() {
 }
 
 export default Home;
-
-
-
