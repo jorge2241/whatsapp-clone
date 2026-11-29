@@ -17,6 +17,7 @@ export const appReducer = (state, action) => {
           photo: ""
         },
         chats: [],
+        requests: [],
         selectedChat: null
       };
 
@@ -24,6 +25,12 @@ export const appReducer = (state, action) => {
       return {
         ...state,
         chats: action.payload
+      };
+
+    case "SET_REQUESTS":
+      return {
+        ...state,
+        requests: action.payload
       };
 
     case "SELECT_CHAT":

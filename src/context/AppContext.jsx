@@ -12,6 +12,7 @@ const initialState = {
     photo: ""
   },
   chats: [],
+  requests: [],
   selectedChat: null
 };
 
