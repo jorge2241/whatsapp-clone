@@ -192,7 +192,7 @@ function Chat() {
 
         /* hay que poner commillas invertidas        */ 
          const rutaImagen =
-         chats/`${chatId}/${nombreArchivo}`;
+         `chats/ ${chatId}/${nombreArchivo}`;
 
        // const rutaImagen =
        //   chats/'${chatId}/${nombreArchivo}';
@@ -241,10 +241,39 @@ function Chat() {
         { merge: true }
       );
 
-      await addDoc(mensajesRef, nuevoMensaje);
+     // Guardar mensaje en Firebase
+     const mensajeGuardado = await addDoc(
+     mensajesRef,
+     nuevoMensaje
+     );
 
-      setMensaje("");
-      setImagen(null);
+     // Actualizar inmediatamente la pantalla
+      setMensajes((prev) => {
+
+  // Evitar mensajes duplicados
+  if (prev.some((msg) => msg.id === mensajeGuardado.id)) {
+    return prev;
+  }
+
+  return [
+    ...prev,
+    {
+      ...nuevoMensaje,
+      id: mensajeGuardado.id,
+      createdAt: new Date(),
+    },
+  ];
+      });
+
+   // Limpiar el cuadro de escritura
+    setMensaje("");
+    setImagen(null);
+                                       
+
+   //   await addDoc(mensajesRef, nuevoMensaje);
+
+  //    setMensaje("");
+   //   setImagen(null);
 
       const inputImagen = document.getElementById(
         "chat-image-input"
