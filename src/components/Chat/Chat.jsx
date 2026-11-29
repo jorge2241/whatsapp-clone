@@ -30,6 +30,10 @@ function Chat() {
   const [imagen, setImagen] = useState(null);
   const [vistaPrevia, setVistaPrevia] = useState("");
 
+  // Permite volver a comprobar el origen de los mensajes
+  // después de crear una solicitud nueva.
+  const [actualizarOrigen, setActualizarOrigen] = useState(0);
+
   const mensajesFinalRef = useRef(null);
 
   const usuario = state.user;
@@ -49,11 +53,11 @@ function Chat() {
   const inicial = nombreContacto.charAt(0).toUpperCase();
 
   const volverAChats = () => {
-  dispatch({
-    type: "SELECT_CHAT",
-    payload: null,
-  });
-};
+    dispatch({
+      type: "SELECT_CHAT",
+      payload: null,
+    });
+  };
 
   // Vista previa de imagen
   useEffect(() => {
@@ -68,53 +72,105 @@ function Chat() {
     return () => URL.revokeObjectURL(url);
   }, [imagen]);
 
-  
-   // Escuchar mensajes en tiempo real
-    useEffect(() => {
-    // Limpiar inmediatamente los mensajes anteriores
+  // Escuchar mensajes en tiempo real
+  // Primero comprueba si existe un chat aceptado.
+  // Si no existe, comprueba si hay una solicitud pendiente.
+  useEffect(() => {
     setMensajes([]);
 
-    if (!chatId) return;
+    if (!chatId || !usuario?.uid) return;
 
     let activo = true;
+    let unsubscribe = null;
 
-    const mensajesRef = collection(
-      db,
-      "chats",
-      chatId,
-      "messages"
-    );
+    const escucharMensajes = async () => {
+      try {
+        const chatRef = doc(db, "chats", chatId);
+        const solicitudRef = doc(db, "chatRequests", chatId);
 
-    const q = query(
-      mensajesRef,
-      orderBy("createdAt", "asc")
-    );
+        const chatSnapshot = await getDoc(chatRef);
 
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
+        let coleccionDestino = "chats";
+
+        if (!chatSnapshot.exists()) {
+          const solicitudSnapshot = await getDoc(solicitudRef);
+
+          if (!solicitudSnapshot.exists()) {
+            return;
+          }
+
+          const solicitud = solicitudSnapshot.data();
+
+          const esParticipante =
+            solicitud.senderId === usuario.uid ||
+            solicitud.receiverId === usuario.uid;
+
+          if (
+            solicitud.status !== "pending" ||
+            !esParticipante
+          ) {
+            return;
+          }
+
+          coleccionDestino = "chatRequests";
+        }
+
         if (!activo) return;
 
-        const lista = snapshot.docs.map((documento) => ({
-          id: documento.id,
-          ...documento.data(),
-        }));
+        const mensajesRef = collection(
+          db,
+          coleccionDestino,
+          chatId,
+          "messages"
+        );
 
-        setMensajes(lista);
-      },
-      (error) => {
+        const q = query(
+          mensajesRef,
+          orderBy("createdAt", "asc")
+        );
+
+        unsubscribe = onSnapshot(
+          q,
+          (snapshot) => {
+            if (!activo) return;
+
+            const lista = snapshot.docs.map((documento) => ({
+              id: documento.id,
+              ...documento.data(),
+            }));
+
+            setMensajes(lista);
+          },
+          (error) => {
+            if (activo) {
+              console.error(
+                "Error al cargar mensajes:",
+                error
+              );
+            }
+          }
+        );
+
+      } catch (error) {
         if (activo) {
-          console.error("Error al cargar mensajes:", error);
+          console.error(
+            "Error al determinar dónde están los mensajes:",
+            error
+          );
         }
       }
-    );
+    };
+
+    escucharMensajes();
 
     return () => {
       activo = false;
-      unsubscribe();
-    };
 
-  }, [chatId]);
+      if (unsubscribe) {
+        unsubscribe();
+      }
+    };
+  }, [chatId, usuario?.uid, actualizarOrigen]);
 
   // Bajar automáticamente al último mensaje
   useEffect(() => {
@@ -160,12 +216,18 @@ function Chat() {
     });
   };
 
-  // se cambia  esta   seccion para implementar el REQUESTS
   // Enviar mensaje
   const enviarMensaje = async (e) => {
     e.preventDefault();
 
-    if (!chatId || !usuario?.uid || !otroUsuarioId || enviando) return;
+    if (
+      !chatId ||
+      !usuario?.uid ||
+      !otroUsuarioId ||
+      enviando
+    ) {
+      return;
+    }
 
     const texto = mensaje.trim();
 
@@ -182,15 +244,14 @@ function Chat() {
 
       let destino;
       let destinoRef;
-      let solicitudSnapshot = null;
 
       if (chatSnapshot.exists()) {
-        // La conversación ya fue aceptada
         destino = "chats";
         destinoRef = chatRef;
+
       } else {
         // Comprobar si existe una solicitud pendiente
-        solicitudSnapshot = await getDoc(solicitudRef);
+        const solicitudSnapshot = await getDoc(solicitudRef);
 
         if (solicitudSnapshot.exists()) {
           const solicitud = solicitudSnapshot.data();
@@ -203,12 +264,15 @@ function Chat() {
               "Esta solicitud todavía debe ser aceptada por el destinatario."
             );
           }
+
         } else {
           // Crear una nueva solicitud
           await setDoc(solicitudRef, {
             senderId: usuario.uid,
-            senderName: usuario.name || usuario.displayName || "Usuario",
-            senderPhoto: usuario.photo || usuario.photoURL || "",
+            senderName:
+              usuario.name || usuario.displayName || "Usuario",
+            senderPhoto:
+              usuario.photo || usuario.photoURL || "",
             receiverId: otroUsuarioId,
             status: "pending",
             createdAt: serverTimestamp(),
@@ -228,10 +292,13 @@ function Chat() {
 
       if (imagen) {
         const nombreArchivo =
-       `${Date.now()}_${imagen.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`   ;
+          `${Date.now()}_${imagen.name.replace(
+            /[^a-zA-Z0-9._-]/g,
+            "_"
+          )}`;
 
         const rutaImagen =
-          `${destino}/${chatId}/${nombreArchivo}`;
+        ` ${destino}/${chatId}/${nombreArchivo}` ;
 
         const imagenRef = ref(storage, rutaImagen);
 
@@ -241,17 +308,20 @@ function Chat() {
 
         nuevoMensaje = {
           senderId: usuario.uid,
-          senderName: usuario.name || usuario.displayName || "Usuario",
+          senderName:
+            usuario.name || usuario.displayName || "Usuario",
           type: "image",
           imageUrl,
           fileName: imagen.name,
           text: texto,
           createdAt: serverTimestamp(),
         };
+
       } else {
         nuevoMensaje = {
           senderId: usuario.uid,
-          senderName: usuario.name || usuario.displayName || "Usuario",
+          senderName:
+            usuario.name || usuario.displayName || "Usuario",
           type: "text",
           text: texto,
           createdAt: serverTimestamp(),
@@ -260,7 +330,7 @@ function Chat() {
 
       const ultimoMensaje = imagen
         ? texto
-          ? `📷 ${texto}`
+          ?`📷 ${texto}` 
           : "📷 Imagen"
         : texto;
 
@@ -282,10 +352,18 @@ function Chat() {
         { merge: true }
       );
 
+      // Si es una solicitud, volver a comprobar su colección
+      // para empezar a escuchar los mensajes pendientes.
+      if (destino === "chatRequests") {
+        setActualizarOrigen((prev) => prev + 1);
+      }
+
       // Actualizar inmediatamente la pantalla si el chat ya existe
       if (destino === "chats") {
         setMensajes((prev) => {
-          if (prev.some((msg) => msg.id === mensajeGuardado.id)) {
+          if (
+            prev.some((msg) => msg.id === mensajeGuardado.id)
+          ) {
             return prev;
           }
 
@@ -324,7 +402,7 @@ function Chat() {
       setEnviando(false);
     }
   };
-  
+
   const estilos = {
     contenedor: {
       display: "flex",
@@ -419,30 +497,38 @@ function Chat() {
       {chatSeleccionado ? (
         <>
           {/* CABECERA */}
-          {/* reemplace  para poner boton de retorno */}
           <header style={estilos.cabecera}>
 
-          {/* BOTÓN VOLVER: SOLO EN CELULAR */}
-           <button
-            type="button"
-            className="boton-volver-chat"
-            onClick={volverAChats}
-           title="Volver a los chats"
-           >
+            {/* BOTÓN VOLVER: SOLO EN CELULAR */}
+            <button
+              type="button"
+              className="boton-volver-chat"
+              onClick={volverAChats}
+              title="Volver a los chats"
+            >
               ←
-          </button>
+            </button>
 
-           <div style={estilos.avatar}>
-             {inicial}
+            <div style={estilos.avatar}>
+              {inicial}
             </div>
-         
 
             <div>
-              <div style={{ fontWeight: "bold", fontSize: "16px" }}>
+              <div
+                style={{
+                  fontWeight: "bold",
+                  fontSize: "16px",
+                }}
+              >
                 {nombreContacto}
               </div>
 
-              <div style={{ fontSize: "12px", opacity: 0.85 }}>
+              <div
+                style={{
+                  fontSize: "12px",
+                  opacity: 0.85,
+                }}
+              >
                 Conversación privada
               </div>
             </div>
@@ -452,15 +538,17 @@ function Chat() {
           <div style={estilos.zonaMensajes}>
 
             {mensajes.length === 0 && (
-              <div style={{
-                textAlign: "center",
-                margin: "auto",
-                background: "#fff",
-                padding: "15px 20px",
-                borderRadius: "10px",
-                color: "#667781",
-                fontSize: "14px",
-              }}>
+              <div
+                style={{
+                  textAlign: "center",
+                  margin: "auto",
+                  background: "#fff",
+                  padding: "15px 20px",
+                  borderRadius: "10px",
+                  color: "#667781",
+                  fontSize: "14px",
+                }}
+              >
                 ¡Comienza la conversación!
               </div>
             )}
@@ -481,18 +569,26 @@ function Chat() {
                   <div
                     style={{
                       ...estilos.burbujaBase,
-                      background: esMio ? "#d9fdd3" : "#ffffff",
-                      borderTopRightRadius: esMio ? "3px" : "10px",
-                      borderTopLeftRadius: esMio ? "10px" : "3px",
+                      background: esMio
+                        ? "#d9fdd3"
+                        : "#ffffff",
+                      borderTopRightRadius: esMio
+                        ? "3px"
+                        : "10px",
+                      borderTopLeftRadius: esMio
+                        ? "10px"
+                        : "3px",
                     }}
                   >
                     {!esMio && (
-                      <div style={{
-                        fontSize: "12px",
-                        color: "#075e54",
-                        fontWeight: "bold",
-                        marginBottom: "4px",
-                      }}>
+                      <div
+                        style={{
+                          fontSize: "12px",
+                          color: "#075e54",
+                          fontWeight: "bold",
+                          marginBottom: "4px",
+                        }}
+                      >
                         {msg.senderName}
                       </div>
                     )}
@@ -521,29 +617,36 @@ function Chat() {
                     )}
 
                     {msg.text && (
-                      <div style={{
-                        fontSize: "15px",
-                        color: "#111b21",
-                        lineHeight: "1.45",
-                        whiteSpace: "pre-wrap",
-                      }}>
+                      <div
+                        style={{
+                          fontSize: "15px",
+                          color: "#111b21",
+                          lineHeight: "1.45",
+                          whiteSpace: "pre-wrap",
+                        }}
+                      >
                         {msg.text}
                       </div>
                     )}
 
-                    <div style={{
-                      fontSize: "10px",
-                      color: "#667781",
-                      textAlign: "right",
-                      marginTop: "4px",
-                    }}>
+                    <div
+                      style={{
+                        fontSize: "10px",
+                        color: "#667781",
+                        textAlign: "right",
+                        marginTop: "4px",
+                      }}
+                    >
                       {obtenerHora(msg.createdAt)}
+
                       {esMio && (
-                        <span style={{
-                          color: "#53a7c5",
-                          marginLeft: "5px",
-                          fontSize: "13px",
-                        }}>
+                        <span
+                          style={{
+                            color: "#53a7c5",
+                            marginLeft: "5px",
+                            fontSize: "13px",
+                          }}
+                        >
                           ✓✓
                         </span>
                       )}
@@ -558,13 +661,15 @@ function Chat() {
 
           {/* VISTA PREVIA DE IMAGEN */}
           {vistaPrevia && (
-            <div style={{
-              background: "#f0f2f5",
-              padding: "10px 15px",
-              display: "flex",
-              alignItems: "center",
-              gap: "12px",
-            }}>
+            <div
+              style={{
+                background: "#f0f2f5",
+                padding: "10px 15px",
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+              }}
+            >
               <img
                 src={vistaPrevia}
                 alt="Vista previa"
@@ -580,7 +685,11 @@ function Chat() {
                 type="button"
                 onClick={() => {
                   setImagen(null);
-                  const input = document.getElementById("chat-image-input");
+
+                  const input = document.getElementById(
+                    "chat-image-input"
+                  );
+
                   if (input) input.value = "";
                 }}
                 style={{
@@ -634,12 +743,15 @@ function Chat() {
 
             <button
               type="submit"
-              disabled={(!mensaje.trim() && !imagen) || enviando}
+              disabled={
+                (!mensaje.trim() && !imagen) || enviando
+              }
               style={{
                 ...estilos.botonEnviar,
-                opacity: (!mensaje.trim() && !imagen) || enviando
-                  ? 0.5
-                  : 1,
+                opacity:
+                  (!mensaje.trim() && !imagen) || enviando
+                    ? 0.5
+                    : 1,
               }}
               title="Enviar mensaje"
             >
@@ -648,18 +760,22 @@ function Chat() {
           </form>
         </>
       ) : (
-        <div style={{
-          flex: 1,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          color: "#667781",
-          flexDirection: "column",
-          gap: "12px",
-        }}>
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            color: "#667781",
+            flexDirection: "column",
+            gap: "12px",
+          }}
+        >
           <div style={{ fontSize: "65px" }}>💬</div>
           <h2>Selecciona un chat</h2>
-          <p>Elige un contacto para comenzar a conversar.</p>
+          <p>
+            Elige un contacto para comenzar a conversar.
+          </p>
         </div>
       )}
     </div>
@@ -667,4 +783,3 @@ function Chat() {
 }
 
 export default Chat;
-
