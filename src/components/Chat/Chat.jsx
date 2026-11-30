@@ -75,30 +75,86 @@ function Chat() {
   // Escuchar mensajes en tiempo real
   // Primero comprueba si existe un chat aceptado.
   // Si no existe, comprueba si hay una solicitud pendiente.
-  useEffect(() => {
+  
+  // Escuchar cambios del chat y sus mensajes
+useEffect(() => {
+  setMensajes([]);
+
+  if (!chatId || !usuario?.uid) return;
+
+  let unsubscribeMensajes = null;
+  let activo = true;
+  let origenActual = null;
+
+  const cambiarOrigen = (nuevoOrigen) => {
+    if (!activo || origenActual === nuevoOrigen) return;
+
+    origenActual = nuevoOrigen;
+
+    if (unsubscribeMensajes) {
+      unsubscribeMensajes();
+      unsubscribeMensajes = null;
+    }
+
     setMensajes([]);
 
-    if (!chatId || !usuario?.uid) return;
+    const mensajesRef = collection(
+      db,
+      nuevoOrigen,
+      chatId,
+      "messages"
+    );
 
-    let activo = true;
-    let unsubscribe = null;
+    const q = query(
+      mensajesRef,
+      orderBy("createdAt", "asc")
+    );
 
-    const escucharMensajes = async () => {
+    unsubscribeMensajes = onSnapshot(
+      q,
+      (snapshot) => {
+        if (!activo) return;
+
+        const lista = snapshot.docs.map((documento) => ({
+          id: documento.id,
+          ...documento.data(),
+        }));
+
+        setMensajes(lista);
+      },
+      (error) => {
+        console.error("Error al cargar mensajes:", error);
+      }
+    );
+  };
+
+  // Observar si se crea el chat definitivo
+  const chatRef = doc(db, "chats", chatId);
+
+  const unsubscribeChat = onSnapshot(
+    chatRef,
+    async (chatSnapshot) => {
+      if (!activo) return;
+
+      if (chatSnapshot.exists()) {
+        cambiarOrigen("chats");
+        return;
+      }
+
+      // Si todavía no existe el chat definitivo,
+      // comprobar si hay una solicitud pendiente.
+      const solicitudRef = doc(
+        db,
+        "chatRequests",
+        chatId
+      );
+
       try {
-        const chatRef = doc(db, "chats", chatId);
-        const solicitudRef = doc(db, "chatRequests", chatId);
+        const solicitudSnapshot = await getDoc(solicitudRef);
 
-        const chatSnapshot = await getDoc(chatRef);
+        if (!activo) return;
 
-        let coleccionDestino = "chats";
-
-        if (!chatSnapshot.exists()) {
-          const solicitudSnapshot = await getDoc(solicitudRef);
-
-          if (!solicitudSnapshot.exists()) {
-            return;
-          }
-
+        if (solicitudSnapshot.exists()) {
           const solicitud = solicitudSnapshot.data();
 
           const esParticipante =
@@ -106,71 +162,34 @@ function Chat() {
             solicitud.receiverId === usuario.uid;
 
           if (
-            solicitud.status !== "pending" ||
-            !esParticipante
+            solicitud.status === "pending" &&
+            esParticipante
           ) {
-            return;
+            cambiarOrigen("chatRequests");
           }
-
-          coleccionDestino = "chatRequests";
         }
-
-        if (!activo) return;
-
-        const mensajesRef = collection(
-          db,
-          coleccionDestino,
-          chatId,
-          "messages"
-        );
-
-        const q = query(
-          mensajesRef,
-          orderBy("createdAt", "asc")
-        );
-
-        unsubscribe = onSnapshot(
-          q,
-          (snapshot) => {
-            if (!activo) return;
-
-            const lista = snapshot.docs.map((documento) => ({
-              id: documento.id,
-              ...documento.data(),
-            }));
-
-            setMensajes(lista);
-          },
-          (error) => {
-            if (activo) {
-              console.error(
-                "Error al cargar mensajes:",
-                error
-              );
-            }
-          }
-        );
-
       } catch (error) {
-        if (activo) {
-          console.error(
-            "Error al determinar dónde están los mensajes:",
-            error
-          );
-        }
+        console.error(
+          "Error al comprobar la solicitud:",
+          error
+        );
       }
-    };
+    },
+    (error) => {
+      console.error("Error al escuchar el chat:", error);
+    }
+  );
 
-    escucharMensajes();
+  return () => {
+    activo = false;
+    unsubscribeChat();
 
-    return () => {
-      activo = false;
+    if (unsubscribeMensajes) {
+      unsubscribeMensajes();
+    }
+  };
+}, [chatId, usuario?.uid]);
 
-      if (unsubscribe) {
-        unsubscribe();
-      }
-    };
-  }, [chatId, usuario?.uid, actualizarOrigen]);
 
   // Bajar automáticamente al último mensaje
   useEffect(() => {
