@@ -19,114 +19,145 @@ function Requests() {
   const { state, dispatch } = useContext(AppContext);
   const [procesando, setProcesando] = useState(null);
 
-  // Aceptar solicitud al seleccionar el contacto
+  const solicitudes = state.requests || [];
+
   const aceptarSolicitud = async (solicitud) => {
     if (procesando) return;
+
+    if (!state.user?.uid) {
+      alert("No se pudo identificar al usuario actual.");
+      return;
+    }
 
     setProcesando(solicitud.id);
 
     try {
+      // Verificar que la solicitud corresponda al usuario receptor.
+      if (
+        solicitud.receiverId &&
+        solicitud.receiverId !== state.user.uid
+      ) {
+        throw new Error(
+          "Esta solicitud no pertenece al usuario actual."
+        );
+      }
+
+      // Buscar al usuario que inició la solicitud.
       const otroUsuario = state.chats.find(
-        (usuario) =>
-          (usuario.uid || usuario.id) === solicitud.senderId
+        (usuario) => usuario.uid === solicitud.senderId
       );
 
       if (!otroUsuario) {
-        throw new Error("No se encontró el usuario que envió la solicitud.");
+        throw new Error(
+          "No se encontró al usuario que inició la solicitud."
+        );
       }
 
       const chatId = solicitud.id;
 
-      const solicitudRef = doc(
-        db,
-        "chatRequests",
-        chatId
-      );
+      const solicitudRef = doc(db, "chatRequests", chatId);
 
       const mensajesPendientesRef = collection(
         solicitudRef,
         "messages"
       );
 
-      const mensajesQuery = query(
+      // Obtener los mensajes en orden cronológico.
+      const consultaMensajes = query(
         mensajesPendientesRef,
         orderBy("createdAt", "asc")
       );
 
-      const snapshot = await getDocs(mensajesQuery);
-
-      const mensajesPendientes = snapshot.docs.map(
-        (documento) => ({
-          id: documento.id,
-          ...documento.data(),
-        })
+      const mensajesPendientes = await getDocs(
+        consultaMensajes
       );
 
-      if (mensajesPendientes.length === 0) {
-        throw new Error("La solicitud no contiene mensajes.");
+      if (mensajesPendientes.empty) {
+        throw new Error(
+          "La solicitud no contiene mensajes."
+        );
       }
-
-      const ultimoMensaje =
-        mensajesPendientes[mensajesPendientes.length - 1];
 
       const chatRef = doc(db, "chats", chatId);
 
+      const ultimoMensajeDoc =
+        mensajesPendientes.docs[
+          mensajesPendientes.docs.length - 1
+        ];
+
+      const ultimoMensaje = ultimoMensajeDoc.data();
+
+      // Preparar la operación atómica.
       const batch = writeBatch(db);
 
-      // Crear conversación definitiva
-      batch.set(chatRef, {
-        participants: [
-          state.user.uid,
-          solicitud.senderId,
-        ].sort(),
+      // Crear los datos generales del chat.
+      batch.set(
+        chatRef,
+        {
+          participants: [
+            state.user.uid,
+            solicitud.senderId,
+          ].sort(),
 
-        lastMessage: ultimoMensaje.type === "image"
-          ? ultimoMensaje.text
-            ?`📷 ${ultimoMensaje.text}` 
-            : "📷 Imagen"
-          : ultimoMensaje.text || "",
+          lastMessage:
+            ultimoMensaje.texto ||
+            ultimoMensaje.text ||
+            (ultimoMensaje.imageUrl
+              ? "📷 Imagen"
+              : ""),
 
-        lastMessageSender: ultimoMensaje.senderId,
+          lastMessageSender: ultimoMensaje.senderId,
 
-        lastMessageAt:
-          ultimoMensaje.createdAt || serverTimestamp(),
-      });
+          lastMessageAt:
+            ultimoMensaje.createdAt ||
+            serverTimestamp(),
+        },
+        { merge: true }
+      );
 
-      // Trasladar mensajes pendientes
-      mensajesPendientes.forEach((mensaje) => {
-        const mensajeRef = doc(
+      // Copiar todos los mensajes conservando sus IDs.
+      mensajesPendientes.docs.forEach((mensajeDoc) => {
+        const mensajeDestinoRef = doc(
           db,
           "chats",
           chatId,
           "messages",
-          mensaje.id
+          mensajeDoc.id
         );
 
-        const { id, ...datosMensaje } = mensaje;
+        batch.set(
+          mensajeDestinoRef,
+          mensajeDoc.data()
+        );
 
-        batch.set(mensajeRef, datosMensaje);
+        // Eliminar el mensaje original.
+        batch.delete(mensajeDoc.ref);
       });
 
-      // Marcar solicitud como aceptada
+      // Conservar la solicitud como registro histórico.
       batch.update(solicitudRef, {
         status: "accepted",
         acceptedAt: serverTimestamp(),
       });
 
-      // Guardar todos los cambios
+      // Ejecutar todas las operaciones juntas.
       await batch.commit();
 
-      // Abrir conversación
+      // Abrir el chat con el contacto.
       dispatch({
         type: "SELECT_CHAT",
         payload: otroUsuario,
       });
 
     } catch (error) {
-      console.error("Error al aceptar solicitud:", error);
+      console.error(
+        "Error al establecer la comunicación:",
+        error
+      );
 
       alert(
-        "No se pudo aceptar la solicitud. Revisá la consola."
+        error.message ||
+        "No se pudo establecer la comunicación."
       );
 
     } finally {
@@ -134,85 +165,82 @@ function Requests() {
     }
   };
 
+  if (solicitudes.length === 0) {
+    return null;
+  }
+
   return (
-    <section className="requests-container">
+    <div className="requests-container">
 
       <h3 className="requests-title">
-        Solicitudes de mensajes
-        {state.requests.length > 0 && (
-          <span className="requests-count">
-            {state.requests.length}
-          </span>
-        )}
+        Solicitudes de chat
+
+        <span className="requests-count">
+          {solicitudes.length}
+        </span>
       </h3>
 
-      {state.requests.length === 0 ? (
+      <div className="requests-list">
 
-        <p className="requests-empty">
-          No tenés solicitudes pendientes.
-        </p>
+        {solicitudes.map((solicitud) => (
+          <div
+            key={solicitud.id}
+            className="request-item"
+            onClick={() => aceptarSolicitud(solicitud)}
+            style={{
+              cursor: procesando
+                ? "wait"
+                : "pointer",
 
-      ) : (
+              opacity:
+                procesando === solicitud.id
+                  ? 0.6
+                  : 1,
+            }}
+          >
 
-        state.requests.map((solicitud) => {
+            <img
+              src={
+                solicitud.senderPhoto ||
+                "/avatar-default.png"
+              }
+              alt={
+                solicitud.senderName || "Usuario"
+              }
+              className="request-avatar"
+            />
 
-          const remitente = state.chats.find(
-            (usuario) =>
-              (usuario.uid || usuario.id) === solicitud.senderId
-          );
+            <div className="request-info">
 
-          const nombre =
-            remitente?.name ||
-            solicitud.senderName ||
-            "Usuario";
+              <strong>
+                {solicitud.senderName ||
+                  "Nuevo contacto"}
+              </strong>
 
-          const foto =
-            remitente?.photo ||
-            solicitud.senderPhoto ||
-            "/default-avatar.png";
-
-          return (
-            <div
-              key={solicitud.id}
-              className="request-item"
-              onClick={() => aceptarSolicitud(solicitud)}
-              title="Seleccionar para aceptar la solicitud"
-            >
-
-              <img
-                src={foto}
-                alt={nombre}
-                className="request-avatar"
-              />
-
-              <div className="request-info">
-
-                <strong>{nombre}</strong>
-
-                <p>
-                  {solicitud.lastMessage ||
-                    "Te envió un mensaje"}
-                </p>
-
-              </div>
-
-              <span className="request-arrow">
-                →
-              </span>
+              <p>
+                {procesando === solicitud.id
+                  ? "Estableciendo comunicación..."
+                  : "Te envió una solicitud de chat"}
+              </p>
 
             </div>
-          );
-        })
 
-      )}
+            <span className="request-arrow">
+              ›
+            </span>
+
+          </div>
+        ))}
+
+      </div>
 
       {procesando && (
-        <p className="request-loading">
-          Abriendo conversación...
-        </p>
+        <div className="request-loading">
+          Estableciendo comunicación...
+        </div>
       )}
 
-    </section>
+    </div>
   );
 }
 
