@@ -167,9 +167,34 @@ function Chat() {
 
       const solicitud = snapshot.data();
 
-      const esParticipante =
-        solicitud.senderId === usuario.uid ||
-        solicitud.receiverId === usuario.uid;
+   
+     if (solicitudSnapshot.exists()) {
+       const solicitud = solicitudSnapshot.data();
+
+       console.log("COMPROBACIÓN DE JORGE", {
+       usuarioActual: usuario.uid,
+       creadorSolicitud: solicitud.senderId,
+       destinatario: solicitud.receiverId,
+       estado: solicitud.status,
+       coincideCreador:
+      solicitud.senderId === usuario.uid,
+      estadoPendiente:
+      solicitud.status === "pending"
+      });
+
+     if (
+        solicitud.status !== "pending" ||
+        solicitud.senderId !== usuario.uid
+        ) {
+            throw new Error(
+           "La solicitud no cumple las condiciones de envío."
+          );
+         }
+      }
+       //  const esParticipante =
+      //  solicitud.senderId === usuario.uid ||
+      //  solicitud.receiverId === usuario.uid;
+
 
       if (
         solicitud.status === "pending" &&
