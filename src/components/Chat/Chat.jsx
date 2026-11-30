@@ -306,15 +306,32 @@ const enviarMensaje = async (e) => {
 
       if (solicitudSnapshot.exists()) {
         const solicitud = solicitudSnapshot.data();
+            console.log("========== DIAGNÓSTICO ==========");
+            console.log("UID JORGE:", usuario.uid);
+            console.log("CHAT ID:", chatId);
+            console.log("SOLICITUD EXISTENTE:", solicitud);
+            console.log("SENDER ID:", solicitud.senderId);
+            console.log("STATUS:", solicitud.status);
+            console.log("================================");
 
-        if (
+           if (
+               solicitud.status !== "pending" ||
+               solicitud.senderId !== usuario.uid
+             ) {
+               throw new Error(
+                 "Esta solicitud todavía debe ser aceptada por el destinatario."
+                 );
+              }
+           
+
+      /*  if (
           solicitud.status !== "pending" ||
           solicitud.senderId !== usuario.uid
         ) {
           throw new Error(
             "Esta solicitud todavía debe ser aceptada por el destinatario."
           );
-        }
+        }     */
       } else {
         await setDoc(solicitudRef, {
           senderId: usuario.uid,
