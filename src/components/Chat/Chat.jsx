@@ -202,7 +202,7 @@ useEffect(() => {
       unsubscribeMensajes();
     }
   };
-}, [chatId, usuario?.uid]);
+}, [chatId, usuario?.uid, actualizarOrigen]);
 
 
   // Bajar automáticamente al último mensaje
@@ -331,7 +331,7 @@ useEffect(() => {
           )}`;
 
         const rutaImagen =
-        ` ${destino}/${chatId}/${nombreArchivo}` ;
+        `${destino}/${chatId}/${nombreArchivo}` ;
 
         const imagenRef = ref(storage, rutaImagen);
 

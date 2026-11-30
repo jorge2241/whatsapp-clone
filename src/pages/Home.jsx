@@ -50,17 +50,35 @@ function Home() {
       });
 
       const contactosActualizados = usuariosActuales.map((usuario) => {
-        const usuarioId = usuario.uid || usuario.id;
+  const usuarioId = usuario.uid || usuario.id;
 
-        const conversacion = conversacionesPorUsuario.get(usuarioId);
+  const conversacion = conversacionesPorUsuario.get(usuarioId);
 
-        return {
-          ...usuario,
-          lastMessage: conversacion?.lastMessage || "",
-          lastMessageAt: conversacion?.lastMessageAt || null,
-          lastMessageSender: conversacion?.lastMessageSender || ""
-        };
-      });
+  return {
+    ...usuario,
+    lastMessage: conversacion?.lastMessage || "",
+    lastMessageAt: conversacion?.lastMessageAt || null,
+    lastMessageSender: conversacion?.lastMessageSender || ""
+  };
+});
+
+// Ordenar por fecha del último mensaje,
+// mostrando primero la conversación más reciente.
+contactosActualizados.sort((a, b) => {
+  const fechaA = a.lastMessageAt?.toMillis
+    ? a.lastMessageAt.toMillis()
+    : a.lastMessageAt
+      ? new Date(a.lastMessageAt).getTime()
+      : 0;
+
+  const fechaB = b.lastMessageAt?.toMillis
+    ? b.lastMessageAt.toMillis()
+    : b.lastMessageAt
+      ? new Date(b.lastMessageAt).getTime()
+      : 0;
+
+  return fechaB - fechaA;
+});
 
       dispatch({
         type: "SET_CHATS",
