@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useState, useEffect } from "react";
 import { AppContext } from "../../context/AppContext";
 
 import {
@@ -17,9 +17,19 @@ import "./Requests.css";
 
 function Requests() {
   const { state, dispatch } = useContext(AppContext);
+
   const [procesando, setProcesando] = useState(null);
+  const [expandido, setExpandido] = useState(
+    (state.requests || []).length > 0
+  );
 
   const solicitudes = state.requests || [];
+
+  // Abrir automáticamente cuando hay solicitudes.
+  // Cerrar cuando ya no queda ninguna.
+  useEffect(() => {
+    setExpandido(solicitudes.length > 0);
+  }, [solicitudes.length]);
 
   const aceptarSolicitud = async (solicitud) => {
     if (procesando) return;
@@ -32,7 +42,6 @@ function Requests() {
     setProcesando(solicitud.id);
 
     try {
-      // Verificar que la solicitud corresponda al usuario receptor.
       if (
         solicitud.receiverId &&
         solicitud.receiverId !== state.user.uid
@@ -42,7 +51,6 @@ function Requests() {
         );
       }
 
-      // Buscar al usuario que inició la solicitud.
       const otroUsuario = state.chats.find(
         (usuario) => usuario.uid === solicitud.senderId
       );
@@ -62,7 +70,6 @@ function Requests() {
         "messages"
       );
 
-      // Obtener los mensajes en orden cronológico.
       const consultaMensajes = query(
         mensajesPendientesRef,
         orderBy("createdAt", "asc")
@@ -87,10 +94,8 @@ function Requests() {
 
       const ultimoMensaje = ultimoMensajeDoc.data();
 
-      // Preparar la operación atómica.
       const batch = writeBatch(db);
 
-      // Crear los datos generales del chat.
       batch.set(
         chatRef,
         {
@@ -115,7 +120,6 @@ function Requests() {
         { merge: true }
       );
 
-      // Copiar todos los mensajes conservando sus IDs.
       mensajesPendientes.docs.forEach((mensajeDoc) => {
         const mensajeDestinoRef = doc(
           db,
@@ -130,20 +134,16 @@ function Requests() {
           mensajeDoc.data()
         );
 
-        // Eliminar el mensaje original.
         batch.delete(mensajeDoc.ref);
       });
 
-      // Conservar la solicitud como registro histórico.
       batch.update(solicitudRef, {
         status: "accepted",
         acceptedAt: serverTimestamp(),
       });
 
-      // Ejecutar todas las operaciones juntas.
       await batch.commit();
 
-      // Abrir el chat con el contacto.
       dispatch({
         type: "SELECT_CHAT",
         payload: otroUsuario,
@@ -165,74 +165,113 @@ function Requests() {
     }
   };
 
-  if (solicitudes.length === 0) {
-    return null;
-  }
-
   return (
     <div className="requests-container">
 
-      <h3 className="requests-title">
-        Solicitudes de chat
+      <button
+        type="button"
+        className={`requests-title ${
+          expandido ? "requests-title-open" : ""
+        }`}
+        onClick={() => setExpandido(!expandido)}
+        aria-expanded={expandido}
+      >
+        <span className="requests-title-text">
+          <span className="requests-title-icon">
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path
+                d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              <circle
+                cx="9"
+                cy="7"
+                r="4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              />
+              <path
+                d="M20 8v6m3-3h-6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+          </span>
 
-        <span className="requests-count">
-          {solicitudes.length}
+          Solicitudes de chat
         </span>
-      </h3>
 
-      <div className="requests-list">
+        <span className="requests-title-right">
+          <span className="requests-count">
+            {solicitudes.length}
+          </span>
 
-        {solicitudes.map((solicitud) => (
-          <div
-            key={solicitud.id}
-            className="request-item"
-            onClick={() => aceptarSolicitud(solicitud)}
-            style={{
-              cursor: procesando
-                ? "wait"
-                : "pointer",
+          <span className={`requests-chevron ${
+            expandido ? "requests-chevron-open" : ""
+          }`}>
+            ▾
+          </span>
+        </span>
+      </button>
 
-              opacity:
-                procesando === solicitud.id
-                  ? 0.6
-                  : 1,
-            }}
-          >
+      {expandido && solicitudes.length > 0 && (
+        <div className="requests-list">
 
-            <img
-              src={
-                solicitud.senderPhoto ||
-                "/avatar-default.png"
-              }
-              alt={
-                solicitud.senderName || "Usuario"
-              }
-              className="request-avatar"
-            />
+          {solicitudes.map((solicitud) => (
+            <button
+              type="button"
+              key={solicitud.id}
+              className="request-item"
+              onClick={() => aceptarSolicitud(solicitud)}
+              disabled={Boolean(procesando)}
+            >
 
-            <div className="request-info">
+              <img
+                src={
+                  solicitud.senderPhoto ||
+                  "/avatar-default.png"
+                }
+                alt={
+                  solicitud.senderName || "Usuario"
+                }
+                className="request-avatar"
+              />
 
-              <strong>
-                {solicitud.senderName ||
-                  "Nuevo contacto"}
-              </strong>
+              <div className="request-info">
 
-              <p>
+                <strong>
+                  {solicitud.senderName ||
+                    "Nuevo contacto"}
+                </strong>
+
+                <p>
+                  {procesando === solicitud.id
+                    ? "Estableciendo comunicación..."
+                    : "Te envió una solicitud de chat"}
+                </p>
+
+              </div>
+
+              <span className="request-arrow">
                 {procesando === solicitud.id
-                  ? "Estableciendo comunicación..."
-                  : "Te envió una solicitud de chat"}
-              </p>
+                  ? "..."
+                  : "›"}
+              </span>
 
-            </div>
+            </button>
+          ))}
 
-            <span className="request-arrow">
-              ›
-            </span>
-
-          </div>
-        ))}
-
-      </div>
+        </div>
+      )}
 
       {procesando && (
         <div className="request-loading">
