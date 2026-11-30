@@ -4,6 +4,7 @@ import { useContext, useState, useEffect, useRef } from "react";
 import {
   collection,
   addDoc,
+  getDocs,
   onSnapshot,
   query,
   orderBy,
@@ -21,8 +22,11 @@ import {
 
 import { db, storage } from "../../servicios/firebase";
 
+import usePrimerMensaje from "../../hooks/usePrimerMensaje";
+
 function Chat() {
   const { state, dispatch } = useContext(AppContext);
+  const { publicarPrimerMensaje } = usePrimerMensaje();
 
   const [mensaje, setMensaje] = useState("");
   const [mensajes, setMensajes] = useState([]);
@@ -32,7 +36,7 @@ function Chat() {
 
   // Permite volver a comprobar el origen de los mensajes
   // después de crear una solicitud nueva.
-  const [actualizarOrigen, setActualizarOrigen] = useState(0);
+  
 
   const mensajesFinalRef = useRef(null);
 
@@ -77,20 +81,16 @@ function Chat() {
   // Si no existe, comprueba si hay una solicitud pendiente.
   
   // Escuchar cambios del chat y sus mensajes
-useEffect(() => {
+
+   useEffect(() => {
   setMensajes([]);
 
   if (!chatId || !usuario?.uid) return;
 
-  console.log("USUARIO ACTUAL:", usuario.uid);
-
-  console.log("CONTACTO SELECCIONADO:", chatSeleccionado);
-
-  console.log("CHAT ID CALCULADO:", chatId);
-
-  let unsubscribeMensajes = null;
   let activo = true;
   let origenActual = null;
+  let unsubscribeMensajes = null;
+  let chatDefinitivoExiste = false;
 
   const cambiarOrigen = (nuevoOrigen) => {
     if (!activo || origenActual === nuevoOrigen) return;
@@ -121,8 +121,6 @@ useEffect(() => {
       (snapshot) => {
         if (!activo) return;
 
-        console.log("CANTIDAD DE MENSAJES:", snapshot.size);
-
         const lista = snapshot.docs.map((documento) => ({
           id: documento.id,
           ...documento.data(),
@@ -131,62 +129,23 @@ useEffect(() => {
         setMensajes(lista);
       },
       (error) => {
-        console.error("Error al cargar mensajes:", error);
+        console.error("Error al escuchar mensajes:", error);
       }
     );
   };
 
-  // Observar si se crea el chat definitivo
+  // Escuchar el chat definitivo.
   const chatRef = doc(db, "chats", chatId);
 
   const unsubscribeChat = onSnapshot(
     chatRef,
-    async (chatSnapshot) => {
+    (snapshot) => {
       if (!activo) return;
 
-      if (chatSnapshot.exists()) {
+      chatDefinitivoExiste = snapshot.exists();
 
-          console.log("CHAT ENCONTRADO EN FIRESTORE");
-
-          console.log("DATOS DEL CHAT:", chatSnapshot.data());
-
-
+      if (chatDefinitivoExiste) {
         cambiarOrigen("chats");
-        return;
-      }
-
-      // Si todavía no existe el chat definitivo,
-      // comprobar si hay una solicitud pendiente.
-      const solicitudRef = doc(
-        db,
-        "chatRequests",
-        chatId
-      );
-
-      try {
-        const solicitudSnapshot = await getDoc(solicitudRef);
-
-        if (!activo) return;
-
-        if (solicitudSnapshot.exists()) {
-          const solicitud = solicitudSnapshot.data();
-
-          const esParticipante =
-            solicitud.senderId === usuario.uid ||
-            solicitud.receiverId === usuario.uid;
-
-          if (
-            solicitud.status === "pending" &&
-            esParticipante
-          ) {
-            cambiarOrigen("chatRequests");
-          }
-        }
-      } catch (error) {
-        console.error(
-          "Error al comprobar la solicitud:",
-          error
-        );
       }
     },
     (error) => {
@@ -194,15 +153,49 @@ useEffect(() => {
     }
   );
 
+  // Escuchar también la solicitud desde el principio.
+  // Esto permite detectar su creación aunque todavía no exista
+  // el documento del chat definitivo.
+  const solicitudRef = doc(db, "chatRequests", chatId);
+
+  const unsubscribeSolicitud = onSnapshot(
+    solicitudRef,
+    (snapshot) => {
+      if (!activo || chatDefinitivoExiste) return;
+
+      if (!snapshot.exists()) return;
+
+      const solicitud = snapshot.data();
+
+      const esParticipante =
+        solicitud.senderId === usuario.uid ||
+        solicitud.receiverId === usuario.uid;
+
+      if (
+        solicitud.status === "pending" &&
+        esParticipante
+      ) {
+        cambiarOrigen("chatRequests");
+      }
+    },
+    (error) => {
+      console.error("Error al escuchar la solicitud:", error);
+    }
+  );
+
   return () => {
     activo = false;
+
     unsubscribeChat();
+    unsubscribeSolicitud();
 
     if (unsubscribeMensajes) {
       unsubscribeMensajes();
     }
   };
-}, [chatId, usuario?.uid, actualizarOrigen]);
+}, [chatId, usuario?.uid]);
+   
+ 
 
 
   // Bajar automáticamente al último mensaje
@@ -248,194 +241,224 @@ useEffect(() => {
       minute: "2-digit",
     });
   };
+   //////////////////////////////////////////////
+  // Enviar mensaje --/////////////////////////
+  /////////////////////////////////////////////
+  
+const enviarMensaje = async (e) => {
+  e.preventDefault();
 
-  // Enviar mensaje
-  const enviarMensaje = async (e) => {
-    e.preventDefault();
+  if (
+    !chatId ||
+    !usuario?.uid ||
+    !otroUsuarioId ||
+    enviando
+  ) {
+    return;
+  }
 
-    if (
-      !chatId ||
-      !usuario?.uid ||
-      !otroUsuarioId ||
-      enviando
-    ) {
-      return;
-    }
+  // Conservamos el texto original.
+  const texto = mensaje;
 
-    const texto = mensaje.trim();
+  if (!texto.trim() && !imagen) return;
 
-    if (!texto && !imagen) return;
+  setEnviando(true);
 
-    setEnviando(true);
+  try {
+    const chatRef = doc(db, "chats", chatId);
+    const solicitudRef = doc(db, "chatRequests", chatId);
 
-    try {
-      const chatRef = doc(db, "chats", chatId);
-      const solicitudRef = doc(db, "chatRequests", chatId);
+    const chatSnapshot = await getDoc(chatRef);
 
-      // Comprobar si ya existe una conversación aceptada
-      const chatSnapshot = await getDoc(chatRef);
+    let destino;
+    let destinoRef;
 
-      let destino;
-      let destinoRef;
+    if (chatSnapshot.exists()) {
+      destino = "chats";
+      destinoRef = chatRef;
+    } else {
+      const solicitudSnapshot = await getDoc(solicitudRef);
 
-      if (chatSnapshot.exists()) {
-        destino = "chats";
-        destinoRef = chatRef;
+      if (solicitudSnapshot.exists()) {
+        const solicitud = solicitudSnapshot.data();
 
-      } else {
-        // Comprobar si existe una solicitud pendiente
-        const solicitudSnapshot = await getDoc(solicitudRef);
-
-        if (solicitudSnapshot.exists()) {
-          const solicitud = solicitudSnapshot.data();
-
-          if (
-            solicitud.status !== "pending" ||
-            solicitud.senderId !== usuario.uid
-          ) {
-            throw new Error(
-              "Esta solicitud todavía debe ser aceptada por el destinatario."
-            );
-          }
-
-        } else {
-          // Crear una nueva solicitud
-          await setDoc(solicitudRef, {
-            senderId: usuario.uid,
-            senderName:
-              usuario.name || usuario.displayName || "Usuario",
-            senderPhoto:
-              usuario.photo || usuario.photoURL || "",
-            receiverId: otroUsuarioId,
-            status: "pending",
-            createdAt: serverTimestamp(),
-          });
+        if (
+          solicitud.status !== "pending" ||
+          solicitud.senderId !== usuario.uid
+        ) {
+          throw new Error(
+            "Esta solicitud todavía debe ser aceptada por el destinatario."
+          );
         }
-
-        destino = "chatRequests";
-        destinoRef = solicitudRef;
-      }
-
-      const mensajesRef = collection(
-        destinoRef,
-        "messages"
-      );
-
-      let nuevoMensaje;
-
-      if (imagen) {
-        const nombreArchivo =
-          `${Date.now()}_${imagen.name.replace(
-            /[^a-zA-Z0-9._-]/g,
-            "_"
-          )}`;
-
-        const rutaImagen =
-        `${destino}/${chatId}/${nombreArchivo}` ;
-
-        const imagenRef = ref(storage, rutaImagen);
-
-        await uploadBytes(imagenRef, imagen);
-
-        const imageUrl = await getDownloadURL(imagenRef);
-
-        nuevoMensaje = {
-          senderId: usuario.uid,
-          senderName:
-            usuario.name || usuario.displayName || "Usuario",
-          type: "image",
-          imageUrl,
-          fileName: imagen.name,
-          text: texto,
-          createdAt: serverTimestamp(),
-        };
-
       } else {
-        nuevoMensaje = {
+        await setDoc(solicitudRef, {
           senderId: usuario.uid,
           senderName:
             usuario.name || usuario.displayName || "Usuario",
-          type: "text",
-          text: texto,
+          senderPhoto:
+            usuario.photo || usuario.photoURL || "",
+          receiverId: otroUsuarioId,
+          status: "pending",
           createdAt: serverTimestamp(),
-        };
-      }
-
-      const ultimoMensaje = imagen
-        ? texto
-          ?`📷 ${texto}` 
-          : "📷 Imagen"
-        : texto;
-
-      // Guardar mensaje en la colección correspondiente
-      const mensajeGuardado = await addDoc(
-        mensajesRef,
-        nuevoMensaje
-      );
-
-      // Actualizar información de la conversación o solicitud
-      await setDoc(
-        destinoRef,
-        {
-          participants: [usuario.uid, otroUsuarioId].sort(),
-          lastMessage: ultimoMensaje,
-          lastMessageSender: usuario.uid,
-          lastMessageAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-
-      // Si es una solicitud, volver a comprobar su colección
-      // para empezar a escuchar los mensajes pendientes.
-      if (destino === "chatRequests") {
-        setActualizarOrigen((prev) => prev + 1);
-      }
-
-      // Actualizar inmediatamente la pantalla si el chat ya existe
-      if (destino === "chats") {
-        setMensajes((prev) => {
-          if (
-            prev.some((msg) => msg.id === mensajeGuardado.id)
-          ) {
-            return prev;
-          }
-
-          return [
-            ...prev,
-            {
-              ...nuevoMensaje,
-              id: mensajeGuardado.id,
-              createdAt: new Date(),
-            },
-          ];
         });
       }
 
-      // Limpiar el formulario
-      setMensaje("");
-      setImagen(null);
-
-      const inputImagen = document.getElementById(
-        "chat-image-input"
-      );
-
-      if (inputImagen) {
-        inputImagen.value = "";
-      }
-
-    } catch (error) {
-      console.error("Error real al enviar:", error);
-
-      alert(
-        error.message ||
-        "No se pudo enviar el mensaje. Revisa la consola."
-      );
-
-    } finally {
-      setEnviando(false);
+      destino = "chatRequests";
+      destinoRef = solicitudRef;
     }
-  };
 
+    const mensajesRef = collection(
+      destinoRef,
+      "messages"
+    );
+
+    let nuevoMensaje;
+
+    if (imagen) {
+      const nombreArchivo =
+        `${Date.now()}_${imagen.name.replace(
+          /[^a-zA-Z0-9._-]/g,
+          "_"
+        )}`;
+
+      const rutaImagen =
+        `${destino}/${chatId}/${nombreArchivo}`;
+
+      const imagenRef = ref(storage, rutaImagen);
+
+      await uploadBytes(imagenRef, imagen);
+
+      const imageUrl = await getDownloadURL(imagenRef);
+
+      nuevoMensaje = {
+        senderId: usuario.uid,
+        senderName:
+          usuario.name || usuario.displayName || "Usuario",
+        type: "image",
+        imageUrl,
+        fileName: imagen.name,
+        text: texto,
+        createdAt: serverTimestamp(),
+      };
+    } else {
+      nuevoMensaje = {
+        senderId: usuario.uid,
+        senderName:
+          usuario.name || usuario.displayName || "Usuario",
+        type: "text",
+        text: texto,
+        createdAt: serverTimestamp(),
+      };
+    }
+
+    const ultimoMensaje = imagen
+      ? texto.trim()
+        ?`📷 ${texto}` 
+        : "📷 Imagen"
+      : texto;
+
+    let mensajeGuardado = null;
+
+    if (destino === "chatRequests") {
+      // Comprobar si ya existe un primer mensaje.
+      const mensajesExistentes = await getDocs(mensajesRef);
+
+      if (mensajesExistentes.empty) {
+        // El hook es el único responsable de publicar
+        // el primer mensaje de la solicitud.
+        const resultado = await publicarPrimerMensaje({
+          chatId,
+          nuevoMensaje,
+        });
+
+        if (!resultado.publicado) {
+          // Si otro intento ya lo publicó, no duplicarlo.
+          setMensaje("");
+          setImagen(null);
+
+          const inputImagen = document.getElementById(
+            "chat-image-input"
+          );
+
+          if (inputImagen) inputImagen.value = "";
+
+          return;
+        }
+      } else {
+        // Los mensajes posteriores siguen el mecanismo habitual.
+        mensajeGuardado = await addDoc(
+          mensajesRef,
+          nuevoMensaje
+        );
+      }
+    } else {
+      // En un chat aceptado se mantiene el envío habitual.
+      mensajeGuardado = await addDoc(
+        mensajesRef,
+        nuevoMensaje
+      );
+    }
+
+    // Actualizar los datos de la solicitud o conversación.
+    await setDoc(
+      destinoRef,
+      {
+        participants: [usuario.uid, otroUsuarioId].sort(),
+        lastMessage: ultimoMensaje,
+        lastMessageSender: usuario.uid,
+        lastMessageAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    // Actualización inmediata solamente para chats definitivos.
+    if (destino === "chats" && mensajeGuardado) {
+      setMensajes((prev) => {
+        if (
+          prev.some((msg) => msg.id === mensajeGuardado.id)
+        ) {
+          return prev;
+        }
+
+        return [
+          ...prev,
+          {
+            ...nuevoMensaje,
+            id: mensajeGuardado.id,
+            createdAt: new Date(),
+          },
+        ];
+      });
+    }
+
+    setMensaje("");
+    setImagen(null);
+
+    const inputImagen = document.getElementById(
+      "chat-image-input"
+    );
+
+    if (inputImagen) {
+      inputImagen.value = "";
+    }
+
+  } catch (error) {
+    console.error("Error real al enviar:", error);
+
+    alert(
+      error.message ||
+      "No se pudo enviar el mensaje. Revisa la consola."
+    );
+
+  } finally {
+    setEnviando(false);
+  }
+};
+
+      
+       
+
+////// estilos   ///////////////////////
   const estilos = {
     contenedor: {
       display: "flex",
