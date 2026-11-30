@@ -82,6 +82,12 @@ useEffect(() => {
 
   if (!chatId || !usuario?.uid) return;
 
+  console.log("USUARIO ACTUAL:", usuario.uid);
+
+  console.log("CONTACTO SELECCIONADO:", chatSeleccionado);
+
+  console.log("CHAT ID CALCULADO:", chatId);
+
   let unsubscribeMensajes = null;
   let activo = true;
   let origenActual = null;
@@ -115,6 +121,8 @@ useEffect(() => {
       (snapshot) => {
         if (!activo) return;
 
+        console.log("CANTIDAD DE MENSAJES:", snapshot.size);
+
         const lista = snapshot.docs.map((documento) => ({
           id: documento.id,
           ...documento.data(),
@@ -137,6 +145,12 @@ useEffect(() => {
       if (!activo) return;
 
       if (chatSnapshot.exists()) {
+
+          console.log("CHAT ENCONTRADO EN FIRESTORE");
+
+          console.log("DATOS DEL CHAT:", chatSnapshot.data());
+
+
         cambiarOrigen("chats");
         return;
       }
