@@ -34,8 +34,9 @@ jobs:
 
       - name: Build project
         run: npm run build
+        env:
+          GITHUB_PAGES: true
 
-      # NUEVO: Solución para rutas internas de React
       - name: Configure SPA fallback
         run: cp dist/index.html dist/404.html
 
