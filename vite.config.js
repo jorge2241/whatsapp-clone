@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
-  base: process.env.VITE_BASE_PATH || '/',
-})
+  base: mode === 'github' ? '/whatsapp-clone/' : '/',
+}))
