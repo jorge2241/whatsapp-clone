@@ -3,7 +3,6 @@ import { useCallback, useState } from "react";
 import {
   collection,
   doc,
-  getDocs,
   runTransaction,
   serverTimestamp
 } from "firebase/firestore";
@@ -15,7 +14,6 @@ const usePrimerMensaje = () => {
 
   const publicarPrimerMensaje = useCallback(
     async ({ chatId, nuevoMensaje }) => {
-
       if (!chatId || !nuevoMensaje) {
         throw new Error(
           "Faltan datos para establecer la comunicación inicial."
@@ -30,47 +28,25 @@ const usePrimerMensaje = () => {
       const tieneImagen = Boolean(nuevoMensaje.imageUrl);
 
       if (!texto && !tieneImagen) {
-        throw new Error(
-          "No se puede publicar un primer mensaje vacío."
-        );
+        throw new Error("El primer mensaje no puede estar vacío.");
       }
 
       if (!nuevoMensaje.senderId) {
-        throw new Error(
-          "El primer mensaje debe tener un remitente."
-        );
+        throw new Error("El mensaje no tiene remitente.");
       }
 
       setPublicando(true);
 
       try {
         const solicitudRef = doc(db, "chatRequests", chatId);
-
-        const mensajesRef = collection(
-          solicitudRef,
-          "messages"
-        );
-
-        // Comprobamos que todavía no exista ningún mensaje.
-        const mensajesExistentes = await getDocs(mensajesRef);
-
-        if (!mensajesExistentes.empty) {
-          return {
-            publicado: false,
-            yaExistia: true
-          };
-        }
-
-        // Identificador fijo: impide publicar dos primeros mensajes.
         const primerMensajeRef = doc(
-          mensajesRef,
+          collection(solicitudRef, "messages"),
           "primer-mensaje"
         );
 
         const resultado = await runTransaction(
           db,
           async (transaction) => {
-
             const solicitudSnapshot =
               await transaction.get(solicitudRef);
 
@@ -91,9 +67,7 @@ const usePrimerMensaje = () => {
               );
             }
 
-            if (
-              solicitud.senderId !== nuevoMensaje.senderId
-            ) {
+            if (solicitud.senderId !== nuevoMensaje.senderId) {
               throw new Error(
                 "Solo el emisor puede publicar el primer mensaje."
               );
@@ -102,7 +76,8 @@ const usePrimerMensaje = () => {
             if (primerMensajeSnapshot.exists()) {
               return {
                 publicado: false,
-                yaExistia: true
+                yaExistia: true,
+                mensajeId: "primer-mensaje"
               };
             }
 
@@ -112,26 +87,23 @@ const usePrimerMensaje = () => {
             };
 
             const ultimoMensaje =
-            mensaje.type === "image"
-             ? mensaje.text?.trim()
-             ? `📷 ${mensaje.text}`
-             : "📷 Imagen"
-             : mensaje.text;
+              mensaje.type === "image"
+                ? mensaje.text?.trim()
+                  ?`📷 ${mensaje.text.trim()}`  
+                  : "📷 Imagen"
+                : mensaje.text;
 
-            transaction.set(
-              primerMensajeRef,
-              mensaje
-            );
+            transaction.set(primerMensajeRef, mensaje);
 
             transaction.update(solicitudRef, {
-               participants: [
-               solicitud.senderId,
-               solicitud.receiverId
-               ].sort(),
-             lastMessage: ultimoMensaje,
-             lastMessageSender: mensaje.senderId,
-             lastMessageAt: serverTimestamp()
-              });
+              participants: [
+                solicitud.senderId,
+                solicitud.receiverId
+              ].sort(),
+              lastMessage: ultimoMensaje,
+              lastMessageSender: mensaje.senderId,
+              lastMessageAt: serverTimestamp()
+            });
 
             return {
               publicado: true,

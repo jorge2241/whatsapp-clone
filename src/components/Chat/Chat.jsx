@@ -58,7 +58,7 @@ function Chat() {
 
   const settingId =
     usuario?.uid && chatId
-     ? `${usuario.uid}_${chatId}` 
+      ?` ${usuario.uid}_${chatId}`
       : null;
 
   const volverAChats = () => {
@@ -433,7 +433,7 @@ function Chat() {
           )}`;
 
         const rutaImagen =
-          `${destino}/${chatId}/${nombreArchivo}`;
+        ` ${destino}/${chatId}/${nombreArchivo}`;
 
         const imagenRef = ref(storage, rutaImagen);
 
@@ -464,46 +464,49 @@ function Chat() {
 
       const ultimoMensaje = imagen
         ? texto.trim()
-          ? `📷 ${texto}`
+          ?`📷 ${texto}` 
           : "📷 Imagen"
         : texto;
 
-      let mensajeGuardado = null;
+      // Guardar el mensaje y obtener su ID.
+      let mensajeIdGuardado = null;
 
       if (destino === "chatRequests") {
         const mensajesExistentes = await getDocs(mensajesRef);
 
         if (mensajesExistentes.empty) {
+          // Publicar el primer mensaje mediante el hook.
           const resultado = await publicarPrimerMensaje({
             chatId,
             nuevoMensaje,
           });
 
           if (!resultado.publicado) {
-            setMensaje("");
-            setImagen(null);
-
-            const inputImagen = document.getElementById(
-              "chat-image-input"
+            throw new Error(
+              "El primer mensaje ya fue publicado. Actualizá la conversación."
             );
-
-            if (inputImagen) inputImagen.value = "";
-
-            return;
           }
+
+          mensajeIdGuardado = resultado.mensajeId;
         } else {
-          mensajeGuardado = await addDoc(
+          // Los mensajes siguientes se agregan normalmente.
+          const mensajeGuardado = await addDoc(
             mensajesRef,
             nuevoMensaje
           );
+
+          mensajeIdGuardado = mensajeGuardado.id;
         }
       } else {
-        mensajeGuardado = await addDoc(
+        const mensajeGuardado = await addDoc(
           mensajesRef,
           nuevoMensaje
         );
+
+        mensajeIdGuardado = mensajeGuardado.id;
       }
 
+      // Actualizar los datos de la conversación.
       await setDoc(
         destinoRef,
         {
@@ -515,11 +518,12 @@ function Chat() {
         { merge: true }
       );
 
-      if (destino === "chats" && mensajeGuardado) {
+      // Mostrar inmediatamente el mensaje enviado.
+      // El listener de Firestore también lo recibirá;
+      // se evita duplicarlo comparando su ID.
+      if (mensajeIdGuardado) {
         setMensajes((prev) => {
-          if (
-            prev.some((msg) => msg.id === mensajeGuardado.id)
-          ) {
+          if (prev.some((msg) => msg.id === mensajeIdGuardado)) {
             return prev;
           }
 
@@ -527,7 +531,7 @@ function Chat() {
             ...prev,
             {
               ...nuevoMensaje,
-              id: mensajeGuardado.id,
+              id: mensajeIdGuardado,
               createdAt: new Date(),
             },
           ];
@@ -686,7 +690,7 @@ function Chat() {
               </div>
             </div>
 
-            {/* MENÚ DE TRES PUNTOS DEL CHAT */}
+            {/* MENÚ DE OPCIONES DEL CHAT */}
             <div
               style={{
                 position: "relative",

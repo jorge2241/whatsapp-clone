@@ -104,12 +104,12 @@ function Requests() {
             solicitud.senderId,
           ].sort(),
 
-          lastMessage:
-            ultimoMensaje.texto ||
-            ultimoMensaje.text ||
-            (ultimoMensaje.imageUrl
-              ? "📷 Imagen"
-              : ""),
+         lastMessage:
+            ultimoMensaje.type === "image"
+           ? ultimoMensaje.text?.trim()
+           ? `📷 ${ultimoMensaje.text.trim()}` 
+           : "📷 Imagen"
+           : ultimoMensaje.text || ultimoMensaje.texto || "",
 
           lastMessageSender: ultimoMensaje.senderId,
 
