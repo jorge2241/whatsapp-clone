@@ -34,6 +34,10 @@ function Chat() {
   const [imagen, setImagen] = useState(null);
   const [vistaPrevia, setVistaPrevia] = useState("");
 
+  // Estados del menú y configuración personal.
+  const [menuAbierto, setMenuAbierto] = useState(false);
+  const [configuracion, setConfiguracion] = useState({});
+
   const mensajesFinalRef = useRef(null);
 
   const usuario = state.user;
@@ -52,11 +56,132 @@ function Chat() {
 
   const inicial = nombreContacto.charAt(0).toUpperCase();
 
+  const settingId =
+    usuario?.uid && chatId
+     ? `${usuario.uid}_${chatId}` 
+      : null;
+
   const volverAChats = () => {
+    setMenuAbierto(false);
+
     dispatch({
       type: "SELECT_CHAT",
       payload: null,
     });
+  };
+
+  // Escuchar configuración personal de esta conversación.
+  useEffect(() => {
+    if (!settingId) {
+      setConfiguracion({});
+      return;
+    }
+
+    const settingRef = doc(db, "chatSettings", settingId);
+
+    const cancelar = onSnapshot(
+      settingRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          setConfiguracion(snapshot.data());
+        } else {
+          setConfiguracion({});
+        }
+      },
+      (error) => {
+        console.error("Error al escuchar configuración:", error);
+      }
+    );
+
+    return () => cancelar();
+  }, [settingId]);
+
+  // Crear o actualizar configuración personal.
+  const actualizarConfiguracion = async (cambios) => {
+    if (!usuario?.uid || !chatId || !settingId) return;
+
+    try {
+      await setDoc(
+        doc(db, "chatSettings", settingId),
+        {
+          userId: usuario.uid,
+          chatId,
+          archived: false,
+          unread: false,
+          blocked: false,
+          deleted: false,
+          ...configuracion,
+          ...cambios,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      setMenuAbierto(false);
+
+      if (cambios.archived === true || cambios.deleted === true) {
+        dispatch({
+          type: "SELECT_CHAT",
+          payload: null,
+        });
+      }
+    } catch (error) {
+      console.error("Error al actualizar configuración:", error);
+      alert("No se pudo actualizar la configuración.");
+    }
+  };
+
+  // Acciones del menú.
+  const marcarComoNoLeido = () => {
+    actualizarConfiguracion({
+      unread: !configuracion.unread,
+    });
+  };
+
+  const archivarConversacion = () => {
+    const confirmar = window.confirm(
+      "¿Querés archivar esta conversación?"
+    );
+
+    if (confirmar) {
+      actualizarConfiguracion({
+        archived: true,
+      });
+    }
+  };
+
+  const desarchivarConversacion = () => {
+    actualizarConfiguracion({
+      archived: false,
+    });
+  };
+
+  const eliminarConversacion = () => {
+    const confirmar = window.confirm(
+      "¿Querés eliminar esta conversación de tu lista? Los mensajes compartidos no se borrarán."
+    );
+
+    if (confirmar) {
+      actualizarConfiguracion({
+        deleted: true,
+      });
+    }
+  };
+
+  const bloquearContacto = () => {
+    const estaBloqueado = configuracion.blocked === true;
+
+    const confirmar = window.confirm(
+      estaBloqueado
+        ? "¿Querés desbloquear este contacto?"
+        : "¿Querés bloquear este contacto?"
+    );
+
+    if (confirmar) {
+      actualizarConfiguracion({
+        blocked: !estaBloqueado,
+      });
+    }
   };
 
   // Vista previa de imagen.
@@ -125,7 +250,6 @@ function Chat() {
       );
     };
 
-    // Escuchar el chat definitivo.
     const chatRef = doc(db, "chats", chatId);
 
     const unsubscribeChat = onSnapshot(
@@ -144,7 +268,6 @@ function Chat() {
       }
     );
 
-    // Escuchar la solicitud pendiente.
     const solicitudRef = doc(db, "chatRequests", chatId);
 
     const unsubscribeSolicitud = onSnapshot(
@@ -241,6 +364,11 @@ function Chat() {
       return;
     }
 
+    if (configuracion.blocked) {
+      alert("Bloqueaste a este contacto. No podés enviarle mensajes.");
+      return;
+    }
+
     const texto = mensaje;
 
     if (!texto.trim() && !imagen) return;
@@ -305,7 +433,7 @@ function Chat() {
           )}`;
 
         const rutaImagen =
-        `${destino}/${chatId}/${nombreArchivo}` ;
+          `${destino}/${chatId}/${nombreArchivo}`;
 
         const imagenRef = ref(storage, rutaImagen);
 
@@ -336,7 +464,7 @@ function Chat() {
 
       const ultimoMensaje = imagen
         ? texto.trim()
-          ?`📷 ${texto}` 
+          ? `📷 ${texto}`
           : "📷 Imagen"
         : texto;
 
@@ -376,7 +504,6 @@ function Chat() {
         );
       }
 
-      // Actualizar los datos de la solicitud o conversación.
       await setDoc(
         destinoRef,
         {
@@ -388,7 +515,6 @@ function Chat() {
         { merge: true }
       );
 
-      // Actualización inmediata para chats definitivos.
       if (destino === "chats" && mensajeGuardado) {
         setMensajes((prev) => {
           if (
@@ -466,6 +592,7 @@ function Chat() {
       justifyContent: "center",
       fontSize: "20px",
       fontWeight: "bold",
+      flexShrink: 0,
     },
 
     zonaMensajes: {
@@ -539,7 +666,7 @@ function Chat() {
               {inicial}
             </div>
 
-            <div>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div
                 style={{
                   fontWeight: "bold",
@@ -557,6 +684,90 @@ function Chat() {
               >
                 Conversación privada
               </div>
+            </div>
+
+            {/* MENÚ DE TRES PUNTOS DEL CHAT */}
+            <div
+              style={{
+                position: "relative",
+                flexShrink: 0,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setMenuAbierto(!menuAbierto)}
+                title="Opciones de conversación"
+                style={{
+                  border: "none",
+                  background: "transparent",
+                  color: "white",
+                  fontSize: "27px",
+                  cursor: "pointer",
+                  padding: "5px 10px",
+                }}
+              >
+                ⋮
+              </button>
+
+              {menuAbierto && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    position: "absolute",
+                    top: "42px",
+                    right: 0,
+                    width: "225px",
+                    background: "white",
+                    color: "#333",
+                    borderRadius: "8px",
+                    boxShadow: "0 4px 14px rgba(0,0,0,0.2)",
+                    zIndex: 200,
+                    overflow: "hidden",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={marcarComoNoLeido}
+                    style={estiloOpcionMenu}
+                  >
+                    {configuracion.unread
+                      ? "Marcar como leído"
+                      : "Marcar como no leído"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={
+                      configuracion.archived
+                        ? desarchivarConversacion
+                        : archivarConversacion
+                    }
+                    style={estiloOpcionMenu}
+                  >
+                    {configuracion.archived
+                      ? "Desarchivar conversación"
+                      : "Archivar conversación"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={eliminarConversacion}
+                    style={estiloOpcionMenu}
+                  >
+                    Eliminar conversación
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={bloquearContacto}
+                    style={estiloOpcionMenu}
+                  >
+                    {configuracion.blocked
+                      ? "Desbloquear contacto"
+                      : "Bloquear contacto"}
+                  </button>
+                </div>
+              )}
             </div>
           </header>
 
@@ -750,7 +961,7 @@ function Chat() {
               type="file"
               accept="image/*"
               onChange={seleccionarImagen}
-              disabled={enviando}
+              disabled={enviando || configuracion.blocked}
               style={{ display: "none" }}
             />
 
@@ -758,20 +969,28 @@ function Chat() {
               type="text"
               value={mensaje}
               onChange={(e) => setMensaje(e.target.value)}
-              placeholder="Escribe un mensaje..."
+              placeholder={
+                configuracion.blocked
+                  ? "Contacto bloqueado"
+                  : "Escribe un mensaje..."
+              }
               style={estilos.entrada}
-              disabled={enviando}
+              disabled={enviando || configuracion.blocked}
             />
 
             <button
               type="submit"
               disabled={
-                (!mensaje.trim() && !imagen) || enviando
+                (!mensaje.trim() && !imagen) ||
+                enviando ||
+                configuracion.blocked
               }
               style={{
                 ...estilos.botonEnviar,
                 opacity:
-                  (!mensaje.trim() && !imagen) || enviando
+                  (!mensaje.trim() && !imagen) ||
+                  enviando ||
+                  configuracion.blocked
                     ? 0.5
                     : 1,
               }}
@@ -803,5 +1022,17 @@ function Chat() {
     </div>
   );
 }
+
+const estiloOpcionMenu = {
+  display: "block",
+  width: "100%",
+  padding: "13px 15px",
+  border: "none",
+  background: "white",
+  color: "#333",
+  textAlign: "left",
+  fontSize: "14px",
+  cursor: "pointer",
+};
 
 export default Chat;
