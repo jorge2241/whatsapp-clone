@@ -56,7 +56,7 @@ que al principio no funcionaba,  y  de apoco con varias pruebas se logro hacer
 funcionar.
 Luego se fue sumando usuarios a la base de datos para poder probar funcionamiento
 Costo bastante que el primer mensaje funcionara, para ello se planteo un componente
-llamado   "usePrimerMensaje.js"   que se encarga de realizar un comprobacion de permisos
+llamado   "usePrimerMensaje.js"   que se encarga de realizar una comprobacion de permisos
 y verificar si no se a iniciado una conversacion  anterior con un usuario A (remitente) y
  un usuario B (destinatario)   si  esto se comprueba se identifica ese "mensaje"  con 
 
@@ -72,7 +72,7 @@ que todavia no ocurrio, esto se tuvo que realizar porque sino cuando el usuario 
 habia que salir y volver a entrar para que la base de datos sincronizara el primer mensaje.
 Sino parecia que no funcionaba, pero lo que ocurria es que la base de datos no se sincronizaba.
 
-Luego tambien ocurria  que estando en una pagina del chat, en el usuario Milagrospor ejemplo, uno recargaba la  pagina y aparecia un 
+Luego tambien ocurria  que estando en una pagina del chat, en el usuario Milagros   por ejemplo, uno recargaba la  pagina y aparecia un 
 mensaje 404 No Found,   esto se debe a que en una ruta que no fuera login el servidor no encontraba la pagina 
 index.html   y  tiraba ese error.  
 para ello en vercel se creo un fichero llamado "vercel.json" 
