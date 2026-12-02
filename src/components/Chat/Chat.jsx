@@ -24,6 +24,8 @@ import { db, storage } from "../../servicios/firebase";
 
 import usePrimerMensaje from "../../hooks/usePrimerMensaje";
 
+import "./Chat.css";
+
 function Chat() {
   const { state, dispatch } = useContext(AppContext);
   const { publicarPrimerMensaje } = usePrimerMensaje();
@@ -58,9 +60,10 @@ function Chat() {
 
   const settingId =
     usuario?.uid && chatId
-      ?` ${usuario.uid}_${chatId}`
+      ?`${usuario.uid}_${chatId}` 
       : null;
 
+  // Volver a la lista de chats.
   const volverAChats = () => {
     setMenuAbierto(false);
 
@@ -433,7 +436,7 @@ function Chat() {
           )}`;
 
         const rutaImagen =
-        ` ${destino}/${chatId}/${nombreArchivo}`;
+         `${destino}/${chatId}/${nombreArchivo}`;
 
         const imagenRef = ref(storage, rutaImagen);
 
@@ -519,8 +522,6 @@ function Chat() {
       );
 
       // Mostrar inmediatamente el mensaje enviado.
-      // El listener de Firestore también lo recibirá;
-      // se evita duplicarlo comparando su ID.
       if (mensajeIdGuardado) {
         setMensajes((prev) => {
           if (prev.some((msg) => msg.id === mensajeIdGuardado)) {
@@ -562,101 +563,12 @@ function Chat() {
     }
   };
 
-  // Estilos.
-  const estilos = {
-    contenedor: {
-      display: "flex",
-      flexDirection: "column",
-      height: "100%",
-      minHeight: 0,
-      width: "100%",
-      background: "#efeae2",
-      borderRadius: 0,
-      overflow: "hidden",
-      boxShadow: "none",
-    },
-
-    cabecera: {
-      background: "#075e54",
-      color: "white",
-      padding: "14px 20px",
-      display: "flex",
-      alignItems: "center",
-      gap: "12px",
-    },
-
-    avatar: {
-      width: "44px",
-      height: "44px",
-      borderRadius: "50%",
-      background: "#d9fdd3",
-      color: "#075e54",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      fontSize: "20px",
-      fontWeight: "bold",
-      flexShrink: 0,
-    },
-
-    zonaMensajes: {
-      flex: 1,
-      overflowY: "auto",
-      padding: "20px",
-      display: "flex",
-      flexDirection: "column",
-      gap: "10px",
-      backgroundColor: "#efeae2",
-      backgroundImage:
-        "radial-gradient(rgba(120,100,80,0.08) 1px, transparent 1px)",
-      backgroundSize: "20px 20px",
-    },
-
-    burbujaBase: {
-      maxWidth: "75%",
-      minWidth: "70px",
-      padding: "9px 12px 6px",
-      borderRadius: "10px",
-      boxShadow: "0 1px 2px rgba(0,0,0,0.12)",
-      overflowWrap: "anywhere",
-    },
-
-    formulario: {
-      background: "#f0f2f5",
-      padding: "12px",
-      display: "flex",
-      alignItems: "center",
-      gap: "10px",
-    },
-
-    entrada: {
-      flex: 1,
-      minWidth: 0,
-      border: "none",
-      outline: "none",
-      borderRadius: "25px",
-      padding: "13px 18px",
-      fontSize: "15px",
-      background: "white",
-    },
-
-    botonEnviar: {
-      border: "none",
-      borderRadius: "50%",
-      width: "45px",
-      height: "45px",
-      background: "#075e54",
-      color: "white",
-      fontSize: "20px",
-      cursor: "pointer",
-    },
-  };
-
   return (
-    <div style={estilos.contenedor}>
+    <div className="chat-contenedor">
       {chatSeleccionado ? (
         <>
-          <header style={estilos.cabecera}>
+          {/* CABECERA */}
+          <header className="chat-cabecera">
             <button
               type="button"
               className="boton-volver-chat"
@@ -666,73 +578,40 @@ function Chat() {
               ←
             </button>
 
-            <div style={estilos.avatar}>
+            <div className="chat-avatar">
               {inicial}
             </div>
 
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div
-                style={{
-                  fontWeight: "bold",
-                  fontSize: "16px",
-                }}
-              >
+            <div className="chat-datos-contacto">
+              <div className="chat-nombre">
                 {nombreContacto}
               </div>
 
-              <div
-                style={{
-                  fontSize: "12px",
-                  opacity: 0.85,
-                }}
-              >
+              <div className="chat-estado">
                 Conversación privada
               </div>
             </div>
 
-            {/* MENÚ DE OPCIONES DEL CHAT */}
-            <div
-              style={{
-                position: "relative",
-                flexShrink: 0,
-              }}
-            >
+            {/* MENÚ DE OPCIONES */}
+            <div className="chat-menu-contenedor">
               <button
                 type="button"
+                className="chat-menu-boton"
                 onClick={() => setMenuAbierto(!menuAbierto)}
                 title="Opciones de conversación"
-                style={{
-                  border: "none",
-                  background: "transparent",
-                  color: "white",
-                  fontSize: "27px",
-                  cursor: "pointer",
-                  padding: "5px 10px",
-                }}
               >
                 ⋮
               </button>
 
               {menuAbierto && (
                 <div
+                  className="chat-menu"
                   onClick={(e) => e.stopPropagation()}
-                  style={{
-                    position: "absolute",
-                    top: "42px",
-                    right: 0,
-                    width: "225px",
-                    background: "white",
-                    color: "#333",
-                    borderRadius: "8px",
-                    boxShadow: "0 4px 14px rgba(0,0,0,0.2)",
-                    zIndex: 200,
-                    overflow: "hidden",
-                  }}
                 >
                   <button
                     type="button"
+                    className="chat-menu-opcion"
                     onClick={marcarComoNoLeido}
-                    style={estiloOpcionMenu}
                   >
                     {configuracion.unread
                       ? "Marcar como leído"
@@ -741,12 +620,12 @@ function Chat() {
 
                   <button
                     type="button"
+                    className="chat-menu-opcion"
                     onClick={
                       configuracion.archived
                         ? desarchivarConversacion
                         : archivarConversacion
                     }
-                    style={estiloOpcionMenu}
                   >
                     {configuracion.archived
                       ? "Desarchivar conversación"
@@ -755,16 +634,16 @@ function Chat() {
 
                   <button
                     type="button"
+                    className="chat-menu-opcion"
                     onClick={eliminarConversacion}
-                    style={estiloOpcionMenu}
                   >
                     Eliminar conversación
                   </button>
 
                   <button
                     type="button"
+                    className="chat-menu-opcion"
                     onClick={bloquearContacto}
-                    style={estiloOpcionMenu}
                   >
                     {configuracion.blocked
                       ? "Desbloquear contacto"
@@ -775,19 +654,10 @@ function Chat() {
             </div>
           </header>
 
-          <div style={estilos.zonaMensajes}>
+          {/* MENSAJES */}
+          <div className="chat-zona-mensajes">
             {mensajes.length === 0 && (
-              <div
-                style={{
-                  textAlign: "center",
-                  margin: "auto",
-                  background: "#fff",
-                  padding: "15px 20px",
-                  borderRadius: "10px",
-                  color: "#667781",
-                  fontSize: "14px",
-                }}
-              >
+              <div className="chat-vacio">
                 ¡Comienza la conversación!
               </div>
             )}
@@ -798,36 +668,17 @@ function Chat() {
               return (
                 <div
                   key={msg.id}
-                  style={{
-                    display: "flex",
-                    justifyContent: esMio
-                      ? "flex-end"
-                      : "flex-start",
-                  }}
+                  className={`chat-mensaje-fila ${
+                    esMio ? "mio" : "otro"
+                  }`}
                 >
                   <div
-                    style={{
-                      ...estilos.burbujaBase,
-                      background: esMio
-                        ? "#d9fdd3"
-                        : "#ffffff",
-                      borderTopRightRadius: esMio
-                        ? "3px"
-                        : "10px",
-                      borderTopLeftRadius: esMio
-                        ? "10px"
-                        : "3px",
-                    }}
+                    className={`chat-burbuja ${
+                      esMio ? "mio" : "otro"
+                    }`}
                   >
                     {!esMio && (
-                      <div
-                        style={{
-                          fontSize: "12px",
-                          color: "#075e54",
-                          fontWeight: "bold",
-                          marginBottom: "4px",
-                        }}
-                      >
+                      <div className="chat-emisor">
                         {msg.senderName}
                       </div>
                     )}
@@ -842,50 +693,22 @@ function Chat() {
                           src={msg.imageUrl}
                           alt="Imagen enviada"
                           loading="lazy"
-                          style={{
-                            display: "block",
-                            width: "100%",
-                            maxWidth: "250px",
-                            maxHeight: "280px",
-                            objectFit: "contain",
-                            borderRadius: "8px",
-                            marginBottom: "5px",
-                          }}
+                          className="chat-imagen"
                         />
                       </a>
                     )}
 
                     {msg.text && (
-                      <div
-                        style={{
-                          fontSize: "15px",
-                          color: "#111b21",
-                          lineHeight: "1.45",
-                          whiteSpace: "pre-wrap",
-                        }}
-                      >
+                      <div className="chat-texto">
                         {msg.text}
                       </div>
                     )}
 
-                    <div
-                      style={{
-                        fontSize: "10px",
-                        color: "#667781",
-                        textAlign: "right",
-                        marginTop: "4px",
-                      }}
-                    >
+                    <div className="chat-hora">
                       {obtenerHora(msg.createdAt)}
 
                       {esMio && (
-                        <span
-                          style={{
-                            color: "#53a7c5",
-                            marginLeft: "5px",
-                            fontSize: "13px",
-                          }}
-                        >
+                        <span className="chat-visto">
                           ✓✓
                         </span>
                       )}
@@ -898,29 +721,17 @@ function Chat() {
             <div ref={mensajesFinalRef} />
           </div>
 
+          {/* VISTA PREVIA DE IMAGEN */}
           {vistaPrevia && (
-            <div
-              style={{
-                background: "#f0f2f5",
-                padding: "10px 15px",
-                display: "flex",
-                alignItems: "center",
-                gap: "12px",
-              }}
-            >
+            <div className="chat-vista-previa">
               <img
                 src={vistaPrevia}
                 alt="Vista previa"
-                style={{
-                  width: "65px",
-                  height: "65px",
-                  objectFit: "cover",
-                  borderRadius: "8px",
-                }}
               />
 
               <button
                 type="button"
+                className="chat-quitar-imagen"
                 onClick={() => {
                   setImagen(null);
 
@@ -930,32 +741,21 @@ function Chat() {
 
                   if (input) input.value = "";
                 }}
-                style={{
-                  border: "none",
-                  background: "#e4e6eb",
-                  borderRadius: "20px",
-                  padding: "8px 12px",
-                  cursor: "pointer",
-                }}
               >
                 Quitar imagen ✕
               </button>
             </div>
           )}
 
+          {/* FORMULARIO */}
           <form
             onSubmit={enviarMensaje}
-            style={estilos.formulario}
+            className="chat-formulario"
           >
             <label
               htmlFor="chat-image-input"
               title="Adjuntar fotografía"
-              style={{
-                fontSize: "25px",
-                cursor: "pointer",
-                color: "#54656f",
-                padding: "5px",
-              }}
+              className="chat-adjuntar"
             >
               📎
             </label>
@@ -966,7 +766,7 @@ function Chat() {
               accept="image/*"
               onChange={seleccionarImagen}
               disabled={enviando || configuracion.blocked}
-              style={{ display: "none" }}
+              className="chat-input-archivo"
             />
 
             <input
@@ -978,7 +778,7 @@ function Chat() {
                   ? "Contacto bloqueado"
                   : "Escribe un mensaje..."
               }
-              style={estilos.entrada}
+              className="chat-entrada"
               disabled={enviando || configuracion.blocked}
             />
 
@@ -989,15 +789,7 @@ function Chat() {
                 enviando ||
                 configuracion.blocked
               }
-              style={{
-                ...estilos.botonEnviar,
-                opacity:
-                  (!mensaje.trim() && !imagen) ||
-                  enviando ||
-                  configuracion.blocked
-                    ? 0.5
-                    : 1,
-              }}
+              className="chat-boton-enviar"
               title="Enviar mensaje"
             >
               ➤
@@ -1005,19 +797,13 @@ function Chat() {
           </form>
         </>
       ) : (
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            justifyContent: "center",
-            alignItems: "center",
-            color: "#667781",
-            flexDirection: "column",
-            gap: "12px",
-          }}
-        >
-          <div style={{ fontSize: "65px" }}>💬</div>
+        <div className="chat-sin-seleccion">
+          <div className="chat-icono-vacio">
+            💬
+          </div>
+
           <h2>Selecciona un chat</h2>
+
           <p>
             Elige un contacto para comenzar a conversar.
           </p>
@@ -1026,17 +812,5 @@ function Chat() {
     </div>
   );
 }
-
-const estiloOpcionMenu = {
-  display: "block",
-  width: "100%",
-  padding: "13px 15px",
-  border: "none",
-  background: "white",
-  color: "#333",
-  textAlign: "left",
-  fontSize: "14px",
-  cursor: "pointer",
-};
 
 export default Chat;
