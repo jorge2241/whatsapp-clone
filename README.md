@@ -111,3 +111,4 @@ en realidad
 
 mas bien copia el contenido de index  en un fichero llamado 404 y de esta forma logra 
 recargar la pagina.
+
