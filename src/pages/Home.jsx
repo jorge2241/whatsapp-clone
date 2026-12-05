@@ -17,6 +17,7 @@ import { signOut } from "firebase/auth";
 import { useNavigate } from "react-router-dom";
 
 import "./Home.css";
+import Avatar from "../components/Avatar/Avatar";
 
 function Home() {
   const { state, dispatch } = useContext(AppContext);
@@ -90,22 +91,39 @@ contactosActualizados.sort((a, b) => {
     const usuariosRef = collection(db, "users");
 
     const unsubscribeUsuarios = onSnapshot(
-      usuariosRef,
-      (snapshot) => {
-        usuariosActuales = snapshot.docs
-          .map((documento) => ({
-            id: documento.id,
-            ...documento.data()
-          }))
-          .filter((usuario) => usuario.id !== uid);
+     usuariosRef,
+     { includeMetadataChanges: true },
+     (snapshot) => {
 
-        usuariosCargados = true;
-        actualizarChats();
-      },
-      (error) => {
-        console.error("Error al escuchar usuarios:", error);
+      // Evitar reemplazar los usuarios por una respuesta
+      // vacía que provenga solamente de la caché local.
+      if (snapshot.metadata.fromCache && snapshot.empty) {
+      console.log("Esperando los usuarios del servidor...");
+      return;
       }
-    );
+
+      usuariosActuales = snapshot.docs
+      .map((documento) => ({
+        id: documento.id,
+        ...documento.data()
+      }))
+      .filter((usuario) => usuario.id !== uid);
+
+      console.log(
+      "FOTOGRAFÍAS RECIBIDAS DE FIRESTORE:",
+        usuariosActuales.map((usuario) => ({
+        nombre: usuario.name,
+        foto: usuario.photo
+       }))
+      );
+
+      usuariosCargados = true;
+      actualizarChats();
+    },
+     (error) => {
+      console.error("Error al escuchar usuarios:", error);
+    }
+   );
 
     // Escuchar conversaciones del usuario
     const chatsRef = collection(db, "chats");
@@ -203,11 +221,11 @@ contactosActualizados.sort((a, b) => {
 
           <div className="home-user-info">
 
-            <img
-              src={state.user?.photo || "/default-avatar.png"}
-              alt="Foto de perfil"
+            <Avatar
+              src={state.user?.photo}
+              name={state.user?.name}
               className="home-avatar"
-            />
+             />
 
             <div className="home-user-details">
               <strong>{state.user?.name}</strong>

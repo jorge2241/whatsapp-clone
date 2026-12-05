@@ -23,6 +23,11 @@ import {
 import { db, storage } from "../../servicios/firebase";
 
 import usePrimerMensaje from "../../hooks/usePrimerMensaje";
+import ChatHeader from "../ChatHeader/ChatHeader";
+import MessagesList from "../MessagesList/MessagesList";
+import ImagePreview from "../ImagePreview/ImagePreview";
+import MessageInput from "../MessageInput/MessageInput";
+import EmptyChat from "../EmptyChat/EmptyChat";
 
 import "./Chat.css";
 
@@ -567,247 +572,48 @@ function Chat() {
     <div className="chat-contenedor">
       {chatSeleccionado ? (
         <>
-          {/* CABECERA */}
-          <header className="chat-cabecera">
-            <button
-              type="button"
-              className="boton-volver-chat"
-              onClick={volverAChats}
-              title="Volver a los chats"
-            >
-              ←
-            </button>
+          <ChatHeader
+            inicial={inicial}
+            nombreContacto={nombreContacto}
+            menuAbierto={menuAbierto}
+            setMenuAbierto={setMenuAbierto}
+            configuracion={configuracion}
+            marcarComoNoLeido={marcarComoNoLeido}
+            desarchivarConversacion={desarchivarConversacion}
+            archivarConversacion={archivarConversacion}
+            eliminarConversacion={eliminarConversacion}
+            bloquearContacto={bloquearContacto}
+            volverAChats={volverAChats}
+          />
 
-            <div className="chat-avatar">
-              {inicial}
-            </div>
+          <MessagesList
+            mensajes={mensajes}
+            usuarioId={usuario.uid}
+            obtenerHora={obtenerHora}
+            mensajesFinalRef={mensajesFinalRef}
+          />
 
-            <div className="chat-datos-contacto">
-              <div className="chat-nombre">
-                {nombreContacto}
-              </div>
+          <ImagePreview
+            vistaPrevia={vistaPrevia}
+            quitarImagen={() => {
+              setImagen(null);
+              const input = document.getElementById("chat-image-input");
+              if (input) input.value = "";
+            }}
+          />
 
-              <div className="chat-estado">
-                Conversación privada
-              </div>
-            </div>
-
-            {/* MENÚ DE OPCIONES */}
-            <div className="chat-menu-contenedor">
-              <button
-                type="button"
-                className="chat-menu-boton"
-                onClick={() => setMenuAbierto(!menuAbierto)}
-                title="Opciones de conversación"
-              >
-                ⋮
-              </button>
-
-              {menuAbierto && (
-                <div
-                  className="chat-menu"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <button
-                    type="button"
-                    className="chat-menu-opcion"
-                    onClick={marcarComoNoLeido}
-                  >
-                    {configuracion.unread
-                      ? "Marcar como leído"
-                      : "Marcar como no leído"}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="chat-menu-opcion"
-                    onClick={
-                      configuracion.archived
-                        ? desarchivarConversacion
-                        : archivarConversacion
-                    }
-                  >
-                    {configuracion.archived
-                      ? "Desarchivar conversación"
-                      : "Archivar conversación"}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="chat-menu-opcion"
-                    onClick={eliminarConversacion}
-                  >
-                    Eliminar conversación
-                  </button>
-
-                  <button
-                    type="button"
-                    className="chat-menu-opcion"
-                    onClick={bloquearContacto}
-                  >
-                    {configuracion.blocked
-                      ? "Desbloquear contacto"
-                      : "Bloquear contacto"}
-                  </button>
-                </div>
-              )}
-            </div>
-          </header>
-
-          {/* MENSAJES */}
-          <div className="chat-zona-mensajes">
-            {mensajes.length === 0 && (
-              <div className="chat-vacio">
-                ¡Comienza la conversación!
-              </div>
-            )}
-
-            {mensajes.map((msg) => {
-              const esMio = msg.senderId === usuario.uid;
-
-              return (
-                <div
-                  key={msg.id}
-                  className={`chat-mensaje-fila ${
-                    esMio ? "mio" : "otro"
-                  }`}
-                >
-                  <div
-                    className={`chat-burbuja ${
-                      esMio ? "mio" : "otro"
-                    }`}
-                  >
-                    {!esMio && (
-                      <div className="chat-emisor">
-                        {msg.senderName}
-                      </div>
-                    )}
-
-                    {msg.type === "image" && msg.imageUrl && (
-                      <a
-                        href={msg.imageUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <img
-                          src={msg.imageUrl}
-                          alt="Imagen enviada"
-                          loading="lazy"
-                          className="chat-imagen"
-                        />
-                      </a>
-                    )}
-
-                    {msg.text && (
-                      <div className="chat-texto">
-                        {msg.text}
-                      </div>
-                    )}
-
-                    <div className="chat-hora">
-                      {obtenerHora(msg.createdAt)}
-
-                      {esMio && (
-                        <span className="chat-visto">
-                          ✓✓
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-
-            <div ref={mensajesFinalRef} />
-          </div>
-
-          {/* VISTA PREVIA DE IMAGEN */}
-          {vistaPrevia && (
-            <div className="chat-vista-previa">
-              <img
-                src={vistaPrevia}
-                alt="Vista previa"
-              />
-
-              <button
-                type="button"
-                className="chat-quitar-imagen"
-                onClick={() => {
-                  setImagen(null);
-
-                  const input = document.getElementById(
-                    "chat-image-input"
-                  );
-
-                  if (input) input.value = "";
-                }}
-              >
-                Quitar imagen ✕
-              </button>
-            </div>
-          )}
-
-          {/* FORMULARIO */}
-          <form
-            onSubmit={enviarMensaje}
-            className="chat-formulario"
-          >
-            <label
-              htmlFor="chat-image-input"
-              title="Adjuntar fotografía"
-              className="chat-adjuntar"
-            >
-              📎
-            </label>
-
-            <input
-              id="chat-image-input"
-              type="file"
-              accept="image/*"
-              onChange={seleccionarImagen}
-              disabled={enviando || configuracion.blocked}
-              className="chat-input-archivo"
-            />
-
-            <input
-              type="text"
-              value={mensaje}
-              onChange={(e) => setMensaje(e.target.value)}
-              placeholder={
-                configuracion.blocked
-                  ? "Contacto bloqueado"
-                  : "Escribe un mensaje..."
-              }
-              className="chat-entrada"
-              disabled={enviando || configuracion.blocked}
-            />
-
-            <button
-              type="submit"
-              disabled={
-                (!mensaje.trim() && !imagen) ||
-                enviando ||
-                configuracion.blocked
-              }
-              className="chat-boton-enviar"
-              title="Enviar mensaje"
-            >
-              ➤
-            </button>
-          </form>
+          <MessageInput
+            enviarMensaje={enviarMensaje}
+            mensaje={mensaje}
+            setMensaje={setMensaje}
+            seleccionarImagen={seleccionarImagen}
+            enviando={enviando}
+            configuracion={configuracion}
+            imagen={imagen}
+          />
         </>
       ) : (
-        <div className="chat-sin-seleccion">
-          <div className="chat-icono-vacio">
-            💬
-          </div>
-
-          <h2>Selecciona un chat</h2>
-
-          <p>
-            Elige un contacto para comenzar a conversar.
-          </p>
-        </div>
+        <EmptyChat />
       )}
     </div>
   );

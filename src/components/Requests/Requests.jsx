@@ -14,6 +14,7 @@ import {
 import { db } from "../../servicios/firebase";
 
 import "./Requests.css";
+import Avatar from "../Avatar/Avatar";
 
 function Requests() {
   const { state, dispatch } = useContext(AppContext);
@@ -235,16 +236,11 @@ function Requests() {
               disabled={Boolean(procesando)}
             >
 
-              <img
-                src={
-                  solicitud.senderPhoto ||
-                  "/avatar-default.png"
-                }
-                alt={
-                  solicitud.senderName || "Usuario"
-                }
-                className="request-avatar"
-              />
+            <Avatar
+               src={solicitud.senderPhoto}
+               name={solicitud.senderName || "Usuario"}
+               className="request-avatar"
+            />
 
               <div className="request-info">
 

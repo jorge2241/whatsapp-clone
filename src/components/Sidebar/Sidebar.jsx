@@ -13,6 +13,7 @@ import {
 import { db } from "../../servicios/firebase";
 
 import "./Sidebar.css";
+import Avatar from "../Avatar/Avatar";
 
 function Sidebar() {
   const { state, dispatch } = useContext(AppContext);
@@ -175,10 +176,10 @@ function Sidebar() {
             onClick={() => seleccionarContacto(usuario)}
           >
 
-            <img
-              src={usuario.photo || "/default-avatar.png"}
-              alt={usuario.name}
-              className="sidebar-avatar"
+           <Avatar
+            src={usuario.photo}
+            name={usuario.name}
+             className="sidebar-avatar"
             />
 
             <div className="sidebar-contacto-info">

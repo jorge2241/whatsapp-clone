@@ -1,0 +1,35 @@
+.avatar-contenedor {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #d9e8e5;
+}
+
+.avatar-iniciales {
+  position: relative;
+  z-index: 0;
+  color: #075e54;
+  font-size: 15px;
+  font-weight: 600;
+  user-select: none;
+}
+
+.avatar-imagen {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.avatar-imagen.avatar-visible {
+  opacity: 1;
+}
