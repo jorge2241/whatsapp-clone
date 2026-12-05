@@ -203,34 +203,6 @@
 }
 
 /* =====================================
-   VISTA PREVIA DE IMAGEN
-===================================== */
-
-.chat-vista-previa {
-  background: #f0f2f5;
-  padding: 10px 15px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-}
-
-.chat-vista-previa img {
-  width: 65px;
-  height: 65px;
-  object-fit: cover;
-  border-radius: 8px;
-}
-
-.chat-quitar-imagen {
-  border: none;
-  background: #e4e6eb;
-  border-radius: 20px;
-  padding: 8px 12px;
-  cursor: pointer;
-}
-
-/* =====================================
    FORMULARIO DE MENSAJES
 ===================================== */
 
@@ -280,30 +252,6 @@
 .chat-boton-enviar:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-/* =====================================
-   PANTALLA SIN CHAT SELECCIONADO
-===================================== */
-
-.chat-sin-seleccion {
-  flex: 1;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  color: #667781;
-  flex-direction: column;
-  gap: 12px;
-  text-align: center;
-}
-
-.chat-icono-vacio {
-  font-size: 65px;
-}
-
-.chat-sin-seleccion h2,
-.chat-sin-seleccion p {
-  margin: 0;
 }
 
 /* =====================================

@@ -1,3 +1,5 @@
+import "./ImagePreview.css";
+
 function ImagePreview({ vistaPrevia, quitarImagen }) {
   if (!vistaPrevia) return null;
   return <div className="chat-vista-previa">

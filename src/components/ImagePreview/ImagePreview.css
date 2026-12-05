@@ -1,3 +1,51 @@
+/* Vista previa de la imagen seleccionada antes de enviarla. */
+.chat-vista-previa {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  min-width: 0;
+  padding: 10px 15px;
+  background: #f0f2f5;
+}
 
+.chat-vista-previa img {
+  display: block;
+  width: 65px;
+  height: 65px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 8px;
+}
 
+.chat-quitar-imagen {
+  padding: 8px 12px;
+  border: none;
+  border-radius: 20px;
+  background: #e4e6eb;
+  color: #263238;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
 
+.chat-quitar-imagen:hover {
+  background: #d5d9de;
+}
+
+.chat-quitar-imagen:focus-visible {
+  outline: 2px solid #075e54;
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .chat-vista-previa {
+    gap: 10px;
+    padding: 8px 12px;
+  }
+
+  .chat-vista-previa img {
+    width: 56px;
+    height: 56px;
+  }
+}
