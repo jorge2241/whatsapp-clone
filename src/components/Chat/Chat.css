@@ -1,6 +1,4 @@
-/* =====================================
-   CONTENEDOR PRINCIPAL
-===================================== */
+/*    CONTENEDOR PRINCIPAL    */
 
 .chat-contenedor {
   display: flex;
@@ -12,9 +10,7 @@
   overflow: hidden;
 }
 
-/* =====================================
-   CABECERA
-===================================== */
+/*    CABECERA    */
 
 .chat-cabecera {
   background: #075e54;
@@ -55,9 +51,7 @@
   opacity: 0.85;
 }
 
-/* =====================================
-   MENÚ DE OPCIONES
-===================================== */
+/*    MENÚ DE OPCIONES    */
 
 .chat-menu-contenedor {
   position: relative;
@@ -102,9 +96,7 @@
   background: #f0f2f5;
 }
 
-/* =====================================
-   ZONA DE MENSAJES
-===================================== */
+/*   ZONA DE MENSAJES    */
 
 .chat-zona-mensajes {
   flex: 1;
@@ -188,23 +180,17 @@
   font-size: 13px;
 }
 
-/* =====================================
-   MENSAJE INICIAL
-===================================== */
+/*   MENSAJE INICIAL    */
 
 .chat-vacio {
+  width: 100%;
   text-align: center;
-  margin: auto;
-  background: #fff;
-  padding: 15px 20px;
-  border-radius: 10px;
+  margin-top: 100px;
   color: #667781;
   font-size: 14px;
 }
 
-/* =====================================
-   FORMULARIO DE MENSAJES
-===================================== */
+/*    FORMULARIO DE MENSAJES    */
 
 .chat-formulario {
   background: #f0f2f5;
@@ -254,9 +240,7 @@
   cursor: not-allowed;
 }
 
-/* =====================================
-   RESPONSIVE
-===================================== */
+/*    RESPONSIVE     */
 
 @media (max-width: 600px) {
   .chat-cabecera {
@@ -284,5 +268,87 @@
   .chat-boton-enviar {
     width: 42px;
     height: 42px;
+  }
+}
+
+/* Ventanas modales */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.modal-contenido {
+  width: 100%;
+  max-width: 400px;
+  padding: 24px;
+  box-sizing: border-box;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+  animation: modal-aparecer 0.18s ease-out;
+}
+
+.modal-contenido h3 {
+  margin: 0 0 12px;
+  color: #075e54;
+  font-size: 19px;
+}
+
+.modal-contenido p {
+  margin: 0;
+  color: #444;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.modal-acciones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.modal-boton {
+  padding: 9px 16px;
+  border: none;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.modal-cancelar {
+  background: #edf0f2;
+  color: #333;
+}
+
+.modal-confirmar {
+  background: #075e54;
+  color: white;
+}
+
+.modal-peligro {
+  background: #c62828;
+  color: white;
+}
+
+.modal-boton:hover {
+  filter: brightness(0.94);
+}
+
+@keyframes modal-aparecer {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }

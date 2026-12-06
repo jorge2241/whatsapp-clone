@@ -53,6 +53,9 @@ function Chat() {
   const mensajesFinalRef = useRef(null);
   const vistaPreviaRef = useRef("");
 
+  const [modal, setModal] = useState(null);
+  const accionModalRef = useRef(null);
+
   const usuario = state.user;
   const chatSeleccionado = state.selectedChat;
 
@@ -141,6 +144,51 @@ function Chat() {
     return () => cancelar();
   }, [settingId]);
 
+  // cambio de ventana de windows (windows confirm)  a uasr MODAL
+
+const abrirModal = ({
+  titulo,
+  mensaje,
+  confirmar = "Aceptar",
+  cancelar = "Cancelar",
+  peligro = false,
+  accion = null
+}) => {
+  accionModalRef.current = accion;
+
+  setModal({
+    titulo,
+    mensaje,
+    confirmar,
+    cancelar,
+    peligro
+  });
+};
+
+const cerrarModal = () => {
+  setModal(null);
+  accionModalRef.current = null;
+};
+
+const confirmarModal = async () => {
+  const accion = accionModalRef.current;
+
+  cerrarModal();
+
+  if (accion) {
+    await accion();
+  }
+};
+
+const mostrarAviso = (titulo, mensaje) => {
+  abrirModal({
+    titulo,
+    mensaje,
+    cancelar: null
+  });
+};
+
+
   // Crear o actualizar configuración personal.
   const actualizarConfiguracion = async (cambios) => {
     if (!usuario?.uid || !chatId || !settingId) return;
@@ -172,62 +220,69 @@ function Chat() {
       }
     } catch (error) {
       console.error("Error al actualizar configuración:", error);
-      alert("No se pudo actualizar la configuración.");
+      
+       mostrarAviso(
+                      "Error",
+                      "No se pudo actualizar la configuración."
+                   );
+
     }
   };
 
   // Acciones del menú.
-  const marcarComoNoLeido = () => {
-    actualizarConfiguracion({
-      unread: !configuracion.unread,
-    });
-  };
+ 
+const marcarComoLeido = () => {
+  actualizarConfiguracion({
+    unread: false
+  });
+};
 
-  const archivarConversacion = () => {
-    const confirmar = window.confirm(
-      "¿Querés archivar esta conversación?"
-    );
+const archivarConversacion = () => {
+  abrirModal({
+    titulo: "Archivar conversación",
+    mensaje: "¿Querés archivar esta conversación?",
+    confirmar: "Archivar",
+    accion: () => actualizarConfiguracion({
+      archived: true
+    })
+  });
+};
 
-    if (confirmar) {
-      actualizarConfiguracion({
-        archived: true,
-      });
-    }
-  };
+const desarchivarConversacion = () => {
+  actualizarConfiguracion({
+    archived: false
+  });
+};
 
-  const desarchivarConversacion = () => {
-    actualizarConfiguracion({
-      archived: false,
-    });
-  };
+const eliminarConversacion = () => {
+  abrirModal({
+    titulo: "Eliminar conversación",
+    mensaje: "¿Querés eliminar esta conversación de tu lista? Los mensajes compartidos no se borrarán.",
+    confirmar: "Eliminar",
+    peligro: true,
+    accion: () => actualizarConfiguracion({
+      deleted: true
+    })
+  });
+};
 
-  const eliminarConversacion = () => {
-    const confirmar = window.confirm(
-      "¿Querés eliminar esta conversación de tu lista? Los mensajes compartidos no se borrarán."
-    );
+const bloquearContacto = () => {
+  const estaBloqueado = configuracion.blocked === true;
 
-    if (confirmar) {
-      actualizarConfiguracion({
-        deleted: true,
-      });
-    }
-  };
-
-  const bloquearContacto = () => {
-    const estaBloqueado = configuracion.blocked === true;
-
-    const confirmar = window.confirm(
-      estaBloqueado
-        ? "¿Querés desbloquear este contacto?"
-        : "¿Querés bloquear este contacto?"
-    );
-
-    if (confirmar) {
-      actualizarConfiguracion({
-        blocked: !estaBloqueado,
-      });
-    }
-  };
+  abrirModal({
+    titulo: estaBloqueado
+      ? "Desbloquear contacto"
+      : "Bloquear contacto",
+    mensaje: estaBloqueado
+      ? "¿Querés desbloquear este contacto?"
+      : "¿Querés bloquear este contacto?",
+    confirmar: estaBloqueado ? "Desbloquear" : "Bloquear",
+    peligro: !estaBloqueado,
+    accion: () => actualizarConfiguracion({
+      blocked: !estaBloqueado
+    })
+  });
+};
 
   // Escuchar el chat definitivo o la solicitud pendiente.
   useEffect(() => {
@@ -612,7 +667,7 @@ function Chat() {
             menuAbierto={menuAbierto}
             setMenuAbierto={setMenuAbierto}
             configuracion={configuracion}
-            marcarComoNoLeido={marcarComoNoLeido}
+            marcarComoLeido={marcarComoLeido}
             desarchivarConversacion={desarchivarConversacion}
             archivarConversacion={archivarConversacion}
             eliminarConversacion={eliminarConversacion}
@@ -645,6 +700,49 @@ function Chat() {
       ) : (
         <EmptyChat />
       )}
+
+      {modal && (
+               <div
+                   className="modal-overlay"
+                   onClick={cerrarModal}
+               >
+              <div
+                  className="modal-contenido"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="modal-titulo"
+                  onClick={(e) => e.stopPropagation()}
+             >
+              <h3 id="modal-titulo">{modal.titulo}</h3>
+
+              <p>{modal.mensaje}</p>
+
+              <div className="modal-acciones">
+                   {modal.cancelar && (
+                  <button
+                   type="button"
+                   className="modal-boton modal-cancelar"
+                   onClick={cerrarModal}
+                  >
+              {modal.cancelar}
+              </button>
+              )}
+
+             <button
+              type="button"
+               className={`modal-boton ${
+               modal.peligro ? "modal-peligro" : "modal-confirmar"
+                }`}
+                 onClick={confirmarModal}
+             >
+               {modal.confirmar}
+            </button>
+      </div>
+    </div>
+  </div>
+)}   
+
+
     </div>
   );
 }
