@@ -13,7 +13,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 18px 0 12px;
+
+  margin: 18px 12px 12px;
+  padding: 10px;
+  box-sizing: border-box;
 }
 
 .sidebar-encabezado h2 {
