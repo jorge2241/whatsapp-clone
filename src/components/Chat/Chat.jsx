@@ -1,19 +1,12 @@
 import { AppContext } from "../../context/AppContext";
-import { useContext, useState, useEffect, useRef } from "react";
-
-import {
-  doc,
-  setDoc,
-  serverTimestamp,
-  onSnapshot,
-} from "firebase/firestore";
-
-import { db } from "../../servicios/firebase";
+import { useContext, useState } from "react";
 
 import useMensajes from "../../hooks/useMensajes";
 import useEnviarMensaje from "../../hooks/useEnviarMensaje";
 import useImagenes from "../../hooks/useImagenes";
 import usePrimerMensaje from "../../hooks/usePrimerMensaje";
+import useConfiguracionChat from "../../hooks/useConfiguracionChat";
+import useModal from "../../hooks/useModal";
 
 import ChatHeader from "../ChatHeader/ChatHeader";
 import MessagesList from "../MessagesList/MessagesList";
@@ -44,13 +37,43 @@ function Chat() {
 
   const settingId =
     usuario?.uid && chatId
-      ? `${usuario.uid}_${chatId}`  
+      ? `${usuario.uid}_${chatId}` 
       : null;
+
+  // ESTADOS
+  const [mensaje, setMensaje] = useState("");
+  const [menuAbierto, setMenuAbierto] = useState(false);
+
+  // HOOK DE MODALES
+  const {
+    modal,
+    abrirModal,
+    cerrarModal,
+    confirmarModal,
+    mostrarAviso,
+  } = useModal();
+
+  // HOOK DE CONFIGURACIÓN
+  const {
+    configuracion,
+    marcarComoLeido,
+    archivarConversacion,
+    desarchivarConversacion,
+    eliminarConversacion,
+    bloquearContacto,
+  } = useConfiguracionChat({
+    usuario,
+    chatId,
+    settingId,
+    dispatch,
+    setMenuAbierto,
+    abrirModal,
+    mostrarAviso,
+  });
 
   // HOOK DE MENSAJES
   const {
     mensajes,
-    mensajesGuardados,
     setMensajesGuardados,
     mensajesFinalRef,
   } = useMensajes(chatId, usuario?.uid);
@@ -66,25 +89,6 @@ function Chat() {
 
   // HOOK DEL PRIMER MENSAJE
   const { publicarPrimerMensaje } = usePrimerMensaje();
-
-  // Estados del componente
-  const [mensaje, setMensaje] = useState("");
-  const [menuAbierto, setMenuAbierto] = useState(false);
-
-  const [configuracionGuardada, setConfiguracionGuardada] =
-    useState({
-      settingId: null,
-      data: {},
-    });
-
-  const [modal, setModal] = useState(null);
-  const accionModalRef = useRef(null);
-
-  // Configuración de la conversación actual
-  const configuracion =
-    configuracionGuardada.settingId === settingId
-      ? configuracionGuardada.data
-      : {};
 
   // HOOK DE ENVÍO
   const {
@@ -104,193 +108,13 @@ function Chat() {
     subirImagen,
   });
 
-  // Volver a la lista de chats
+  // VOLVER A LOS CHATS
   const volverAChats = () => {
     setMenuAbierto(false);
 
     dispatch({
       type: "SELECT_CHAT",
       payload: null,
-    });
-  };
-
-  // Escuchar configuración personal
-  useEffect(() => {
-    if (!settingId) return;
-
-    const settingRef = doc(db, "chatSettings", settingId);
-
-    const cancelar = onSnapshot(
-      settingRef,
-      (snapshot) => {
-        setConfiguracionGuardada({
-          settingId,
-          data: snapshot.exists()
-            ? snapshot.data()
-            : {},
-        });
-      },
-      (error) => {
-        console.error(
-          "Error al escuchar configuración:",
-          error
-        );
-      }
-    );
-
-    return () => cancelar();
-  }, [settingId]);
-
-  // MODALES
-  const abrirModal = ({
-    titulo,
-    mensaje,
-    confirmar = "Aceptar",
-    cancelar = "Cancelar",
-    peligro = false,
-    accion = null,
-  }) => {
-    accionModalRef.current = accion;
-
-    setModal({
-      titulo,
-      mensaje,
-      confirmar,
-      cancelar,
-      peligro,
-    });
-  };
-
-  const cerrarModal = () => {
-    setModal(null);
-    accionModalRef.current = null;
-  };
-
-  const confirmarModal = async () => {
-    const accion = accionModalRef.current;
-
-    cerrarModal();
-
-    if (accion) {
-      await accion();
-    }
-  };
-
-  const mostrarAviso = (titulo, mensaje) => {
-    abrirModal({
-      titulo,
-      mensaje,
-      cancelar: null,
-    });
-  };
-
-  // ACTUALIZAR CONFIGURACIÓN
-  const actualizarConfiguracion = async (cambios) => {
-    if (!usuario?.uid || !chatId || !settingId) return;
-
-    try {
-      await setDoc(
-        doc(db, "chatSettings", settingId),
-        {
-          userId: usuario.uid,
-          chatId,
-          archived: false,
-          unread: false,
-          blocked: false,
-          deleted: false,
-          ...configuracion,
-          ...cambios,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-
-      setMenuAbierto(false);
-
-      if (
-        cambios.archived === true ||
-        cambios.deleted === true
-      ) {
-        dispatch({
-          type: "SELECT_CHAT",
-          payload: null,
-        });
-      }
-    } catch (error) {
-      console.error(
-        "Error al actualizar configuración:",
-        error
-      );
-
-      mostrarAviso(
-        "Error",
-        "No se pudo actualizar la configuración."
-      );
-    }
-  };
-
-  // ACCIONES DEL MENÚ
-  const marcarComoLeido = () => {
-    actualizarConfiguracion({
-      unread: false,
-    });
-  };
-
-  const archivarConversacion = () => {
-    abrirModal({
-      titulo: "Archivar conversación",
-      mensaje: "¿Querés archivar esta conversación?",
-      confirmar: "Archivar",
-      accion: () =>
-        actualizarConfiguracion({
-          archived: true,
-        }),
-    });
-  };
-
-  const desarchivarConversacion = () => {
-    actualizarConfiguracion({
-      archived: false,
-    });
-  };
-
-  const eliminarConversacion = () => {
-    abrirModal({
-      titulo: "Eliminar conversación",
-      mensaje:
-        "¿Querés eliminar esta conversación de tu lista? Los mensajes compartidos no se borrarán.",
-      confirmar: "Eliminar",
-      peligro: true,
-      accion: () =>
-        actualizarConfiguracion({
-          deleted: true,
-        }),
-    });
-  };
-
-  const bloquearContacto = () => {
-    const estaBloqueado =
-      configuracion.blocked === true;
-
-    abrirModal({
-      titulo: estaBloqueado
-        ? "Desbloquear contacto"
-        : "Bloquear contacto",
-
-      mensaje: estaBloqueado
-        ? "¿Querés desbloquear este contacto?"
-        : "¿Querés bloquear este contacto?",
-
-      confirmar: estaBloqueado
-        ? "Desbloquear"
-        : "Bloquear",
-
-      peligro: !estaBloqueado,
-
-      accion: () =>
-        actualizarConfiguracion({
-          blocked: !estaBloqueado,
-        }),
     });
   };
 
@@ -355,6 +179,7 @@ function Chat() {
         <EmptyChat />
       )}
 
+      {/* MODAL */}
       {modal && (
         <div
           className="modal-overlay"
