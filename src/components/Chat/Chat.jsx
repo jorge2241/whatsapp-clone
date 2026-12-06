@@ -1,5 +1,5 @@
 import { AppContext } from "../../context/AppContext";
-import { useContext, useState, useEffect, useRef } from "react";
+import { useContext, useState, useEffect, useRef, useMemo } from "react";
 
 import {
   collection,
@@ -36,16 +36,22 @@ function Chat() {
   const { publicarPrimerMensaje } = usePrimerMensaje();
 
   const [mensaje, setMensaje] = useState("");
-  const [mensajes, setMensajes] = useState([]);
+  const [mensajesGuardados, setMensajesGuardados] = useState({
+    chatId: null,
+    items: [],
+  });
   const [enviando, setEnviando] = useState(false);
   const [imagen, setImagen] = useState(null);
   const [vistaPrevia, setVistaPrevia] = useState("");
 
-  // Estados del menú y configuración personal.
   const [menuAbierto, setMenuAbierto] = useState(false);
-  const [configuracion, setConfiguracion] = useState({});
+  const [configuracionGuardada, setConfiguracionGuardada] = useState({
+    settingId: null,
+    data: {},
+  });
 
   const mensajesFinalRef = useRef(null);
+  const vistaPreviaRef = useRef("");
 
   const usuario = state.user;
   const chatSeleccionado = state.selectedChat;
@@ -65,8 +71,43 @@ function Chat() {
 
   const settingId =
     usuario?.uid && chatId
-      ?`${usuario.uid}_${chatId}` 
+      ? `${usuario.uid}_${chatId}` 
       : null;
+
+  // Mostrar solamente los mensajes de la conversación actual.
+  const mensajes = useMemo(
+    () =>
+        mensajesGuardados.chatId === chatId
+        ? mensajesGuardados.items
+        : [],
+        [mensajesGuardados.chatId, mensajesGuardados.items, chatId]
+        );
+
+  // Mostrar solamente la configuración de la conversación actual.
+  const configuracion =
+    configuracionGuardada.settingId === settingId
+      ? configuracionGuardada.data
+      : {};
+
+  // Limpiar la imagen seleccionada y liberar su URL.
+  const quitarImagen = () => {
+    if (vistaPreviaRef.current) {
+      URL.revokeObjectURL(vistaPreviaRef.current);
+      vistaPreviaRef.current = "";
+    }
+
+    setVistaPrevia("");
+    setImagen(null);
+  };
+
+  // Liberar la URL si el componente se desmonta.
+  useEffect(() => {
+    return () => {
+      if (vistaPreviaRef.current) {
+        URL.revokeObjectURL(vistaPreviaRef.current);
+      }
+    };
+  }, []);
 
   // Volver a la lista de chats.
   const volverAChats = () => {
@@ -80,21 +121,17 @@ function Chat() {
 
   // Escuchar configuración personal de esta conversación.
   useEffect(() => {
-    if (!settingId) {
-      setConfiguracion({});
-      return;
-    }
+    if (!settingId) return;
 
     const settingRef = doc(db, "chatSettings", settingId);
 
     const cancelar = onSnapshot(
       settingRef,
       (snapshot) => {
-        if (snapshot.exists()) {
-          setConfiguracion(snapshot.data());
-        } else {
-          setConfiguracion({});
-        }
+        setConfiguracionGuardada({
+          settingId,
+          data: snapshot.exists() ? snapshot.data() : {},
+        });
       },
       (error) => {
         console.error("Error al escuchar configuración:", error);
@@ -192,23 +229,8 @@ function Chat() {
     }
   };
 
-  // Vista previa de imagen.
-  useEffect(() => {
-    if (!imagen) {
-      setVistaPrevia("");
-      return;
-    }
-
-    const url = URL.createObjectURL(imagen);
-    setVistaPrevia(url);
-
-    return () => URL.revokeObjectURL(url);
-  }, [imagen]);
-
   // Escuchar el chat definitivo o la solicitud pendiente.
   useEffect(() => {
-    setMensajes([]);
-
     if (!chatId || !usuario?.uid) return;
 
     let activo = true;
@@ -225,8 +247,6 @@ function Chat() {
         unsubscribeMensajes();
         unsubscribeMensajes = null;
       }
-
-      setMensajes([]);
 
       const mensajesRef = collection(
         db,
@@ -250,7 +270,10 @@ function Chat() {
             ...documento.data(),
           }));
 
-          setMensajes(lista);
+          setMensajesGuardados({
+            chatId,
+            items: lista,
+          });
         },
         (error) => {
           console.error("Error al escuchar mensajes:", error);
@@ -340,6 +363,13 @@ function Chat() {
       return;
     }
 
+    quitarImagen();
+
+    const url = URL.createObjectURL(archivo);
+
+    vistaPreviaRef.current = url;
+
+    setVistaPrevia(url);
     setImagen(archivo);
   };
 
@@ -483,7 +513,6 @@ function Chat() {
         const mensajesExistentes = await getDocs(mensajesRef);
 
         if (mensajesExistentes.empty) {
-          // Publicar el primer mensaje mediante el hook.
           const resultado = await publicarPrimerMensaje({
             chatId,
             nuevoMensaje,
@@ -497,7 +526,6 @@ function Chat() {
 
           mensajeIdGuardado = resultado.mensajeId;
         } else {
-          // Los mensajes siguientes se agregan normalmente.
           const mensajeGuardado = await addDoc(
             mensajesRef,
             nuevoMensaje
@@ -528,24 +556,30 @@ function Chat() {
 
       // Mostrar inmediatamente el mensaje enviado.
       if (mensajeIdGuardado) {
-        setMensajes((prev) => {
-          if (prev.some((msg) => msg.id === mensajeIdGuardado)) {
+        setMensajesGuardados((prev) => {
+          const actuales =
+            prev.chatId === chatId ? prev.items : [];
+
+          if (actuales.some((msg) => msg.id === mensajeIdGuardado)) {
             return prev;
           }
 
-          return [
-            ...prev,
-            {
-              ...nuevoMensaje,
-              id: mensajeIdGuardado,
-              createdAt: new Date(),
-            },
-          ];
+          return {
+            chatId,
+            items: [
+              ...actuales,
+              {
+                ...nuevoMensaje,
+                id: mensajeIdGuardado,
+                createdAt: new Date(),
+              },
+            ],
+          };
         });
       }
 
       setMensaje("");
-      setImagen(null);
+      quitarImagen();
 
       const inputImagen = document.getElementById(
         "chat-image-input"
@@ -595,11 +629,7 @@ function Chat() {
 
           <ImagePreview
             vistaPrevia={vistaPrevia}
-            quitarImagen={() => {
-              setImagen(null);
-              const input = document.getElementById("chat-image-input");
-              if (input) input.value = "";
-            }}
+            quitarImagen={quitarImagen}
           />
 
           <MessageInput

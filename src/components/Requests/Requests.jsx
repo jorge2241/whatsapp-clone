@@ -1,4 +1,4 @@
-import { useContext, useState, useEffect } from "react";
+import { useContext, useState } from "react";
 import { AppContext } from "../../context/AppContext";
 
 import {
@@ -20,17 +20,27 @@ function Requests() {
   const { state, dispatch } = useContext(AppContext);
 
   const [procesando, setProcesando] = useState(null);
-  const [expandido, setExpandido] = useState(
-    (state.requests || []).length > 0
-  );
+
+  const [preferenciaExpansion, setPreferenciaExpansion] = useState({
+    key: null,
+    expandido: true,
+  });
 
   const solicitudes = state.requests || [];
 
-  // Abrir automáticamente cuando hay solicitudes.
-  // Cerrar cuando ya no queda ninguna.
-  useEffect(() => {
-    setExpandido(solicitudes.length > 0);
-  }, [solicitudes.length]);
+  // La expansión se calcula sin utilizar un efecto.
+  // Si llegan nuevas solicitudes, se abren automáticamente.
+  const solicitudesKey = solicitudes
+    .map((solicitud) => solicitud.id)
+    .join("|");
+
+  const expandido =
+    solicitudes.length > 0 &&
+    (
+      preferenciaExpansion.key === solicitudesKey
+        ? preferenciaExpansion.expandido
+        : true
+    );
 
   const aceptarSolicitud = async (solicitud) => {
     if (procesando) return;
@@ -105,12 +115,12 @@ function Requests() {
             solicitud.senderId,
           ].sort(),
 
-         lastMessage:
+          lastMessage:
             ultimoMensaje.type === "image"
-           ? ultimoMensaje.text?.trim()
-           ? `📷 ${ultimoMensaje.text.trim()}` 
-           : "📷 Imagen"
-           : ultimoMensaje.text || ultimoMensaje.texto || "",
+              ? ultimoMensaje.text?.trim()
+                ?`📷 ${ultimoMensaje.text.trim()}` 
+                : "📷 Imagen"
+              : ultimoMensaje.text || ultimoMensaje.texto || "",
 
           lastMessageSender: ultimoMensaje.senderId,
 
@@ -121,6 +131,7 @@ function Requests() {
         { merge: true }
       );
 
+      // Trasladar todos los mensajes pendientes.
       mensajesPendientes.docs.forEach((mensajeDoc) => {
         const mensajeDestinoRef = doc(
           db,
@@ -138,6 +149,7 @@ function Requests() {
         batch.delete(mensajeDoc.ref);
       });
 
+      // Marcar la solicitud como aceptada.
       batch.update(solicitudRef, {
         status: "accepted",
         acceptedAt: serverTimestamp(),
@@ -145,6 +157,7 @@ function Requests() {
 
       await batch.commit();
 
+      // Abrir la conversación.
       dispatch({
         type: "SELECT_CHAT",
         payload: otroUsuario,
@@ -174,10 +187,16 @@ function Requests() {
         className={`requests-title ${
           expandido ? "requests-title-open" : ""
         }`}
-        onClick={() => setExpandido(!expandido)}
+        onClick={() =>
+          setPreferenciaExpansion({
+            key: solicitudesKey,
+            expandido: !expandido,
+          })
+        }
         aria-expanded={expandido}
       >
         <span className="requests-title-text">
+
           <span className="requests-title-icon">
             <svg
               viewBox="0 0 24 24"
@@ -190,6 +209,7 @@ function Requests() {
                 strokeWidth="2"
                 strokeLinecap="round"
               />
+
               <circle
                 cx="9"
                 cy="7"
@@ -198,6 +218,7 @@ function Requests() {
                 stroke="currentColor"
                 strokeWidth="2"
               />
+
               <path
                 d="M20 8v6m3-3h-6"
                 fill="none"
@@ -209,18 +230,23 @@ function Requests() {
           </span>
 
           Solicitudes de chat
+
         </span>
 
         <span className="requests-title-right">
+
           <span className="requests-count">
             {solicitudes.length}
           </span>
 
-          <span className={`requests-chevron ${
-            expandido ? "requests-chevron-open" : ""
-          }`}>
+          <span
+            className={`requests-chevron ${
+              expandido ? "requests-chevron-open" : ""
+            }`}
+          >
             ▾
           </span>
+
         </span>
       </button>
 
@@ -236,17 +262,16 @@ function Requests() {
               disabled={Boolean(procesando)}
             >
 
-            <Avatar
-               src={solicitud.senderPhoto}
-               name={solicitud.senderName || "Usuario"}
-               className="request-avatar"
-            />
+              <Avatar
+                src={solicitud.senderPhoto}
+                name={solicitud.senderName || "Usuario"}
+                className="request-avatar"
+              />
 
               <div className="request-info">
 
                 <strong>
-                  {solicitud.senderName ||
-                    "Nuevo contacto"}
+                  {solicitud.senderName || "Nuevo contacto"}
                 </strong>
 
                 <p>

@@ -1,8 +1,9 @@
-import { createContext, useReducer, useEffect, useState } from "react";
+import { useReducer, useEffect, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "../servicios/firebase";
 import { doc, setDoc } from "firebase/firestore";
 import { appReducer } from "./AppReducer";
+import { AppContext } from "./AppContext";
 
 const initialState = {
   user: {
@@ -16,19 +17,13 @@ const initialState = {
   selectedChat: null
 };
 
-export const AppContext = createContext(null);
-
 export const AppProvider = ({ children }) => {
-
   const [state, dispatch] = useReducer(appReducer, initialState);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-
       if (firebaseUser) {
-
         const usuario = {
           uid: firebaseUser.uid,
           name: firebaseUser.displayName || "",
@@ -36,13 +31,11 @@ export const AppProvider = ({ children }) => {
           photo: firebaseUser.photoURL || ""
         };
 
-        // Actualizar inmediatamente el estado del usuario
         dispatch({
           type: "LOGIN",
           payload: usuario
         });
 
-        // Registrar o actualizar usuario en Firestore
         try {
           await setDoc(
             doc(db, "users", firebaseUser.uid),
@@ -52,21 +45,16 @@ export const AppProvider = ({ children }) => {
         } catch (error) {
           console.error("Error al actualizar usuario:", error);
         }
-
       } else {
-
         dispatch({
           type: "LOGOUT"
         });
-
       }
 
       setLoading(false);
-
     });
 
     return () => unsubscribe();
-
   }, []);
 
   return (
