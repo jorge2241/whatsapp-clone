@@ -180,12 +180,13 @@
   font-size: 13px;
 }
 
-/*   MENSAJE INICIAL    */
+/* MENSAJE INICIAL */
 
 .chat-vacio {
   width: 100%;
   text-align: center;
-  margin-top: 100px;
+  margin-top: auto;
+  padding-bottom: 20px;
   color: #667781;
   font-size: 14px;
 }
