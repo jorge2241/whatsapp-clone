@@ -14,6 +14,8 @@ import { db } from "../../servicios/firebase";
 
 import "./Sidebar.css";
 import Avatar from "../Avatar/Avatar";
+import ChatModal from "../ChatModal/ChatModal";
+import useModal from "../../hooks/useModal";
 
 function Sidebar() {
   const { state, dispatch } = useContext(AppContext);
@@ -21,6 +23,14 @@ function Sidebar() {
   const [configuraciones, setConfiguraciones] = useState({});
   const [menuAbierto, setMenuAbierto] = useState(null);
   const [mostrarArchivados, setMostrarArchivados] = useState(false);
+
+  const {
+    modal,
+    abrirModal,
+    cerrarModal,
+    confirmarModal,
+    mostrarAviso,
+  } = useModal();
 
   const usuarioActual = state.user?.uid;
 
@@ -86,7 +96,7 @@ function Sidebar() {
       setMenuAbierto(null);
     } catch (error) {
       console.error("Error al actualizar configuración:", error);
-      alert("No se pudo actualizar la configuración.");
+      mostrarAviso("Error", "No se pudo actualizar la configuración.");
     }
   };
 
@@ -116,7 +126,30 @@ function Sidebar() {
       : ajustes.archived !== true;
   });
 
+  // Las conversaciones fijadas aparecen primero, como en WhatsApp.
+  const contactosOrdenados = [...contactos].sort((a, b) => {
+    const idA = a.uid || a.id;
+    const idB = b.uid || b.id;
+    const chatA = obtenerChatId(idA);
+    const chatB = obtenerChatId(idB);
+    return Number(!!configuraciones[chatB]?.pinned) -
+      Number(!!configuraciones[chatA]?.pinned);
+  });
+
+  const confirmarAccionContacto = (usuario, { titulo, mensaje, texto, cambios }) => {
+    setMenuAbierto(null);
+    abrirModal({
+      titulo,
+      mensaje,
+      confirmar: texto,
+      cancelar: "Cancelar",
+      peligro: true,
+      accion: () => actualizarConfiguracion(usuario, cambios),
+    });
+  };
+
   const seleccionarContacto = (usuario) => {
+    setMenuAbierto(null);
     dispatch({
       type: "SELECT_CHAT",
       payload: usuario
@@ -159,7 +192,7 @@ function Sidebar() {
       </div>
 
       {/* LISTA DE CONTACTOS */}
-      {contactos.map((usuario) => {
+      {contactosOrdenados.map((usuario) => {
         const usuarioId = usuario.uid || usuario.id;
         const chatId = obtenerChatId(usuarioId);
         const ajustes = configuraciones[chatId] || {};
@@ -225,7 +258,7 @@ function Sidebar() {
                 onClick={(event) => abrirMenu(event, usuarioId)}
                 title="Opciones del contacto"
               >
-                ⋮
+                <span className="sidebar-flecha-menu" aria-hidden="true">⌄</span>
               </button>
 
               {menuAbierto === usuarioId && (
@@ -235,65 +268,79 @@ function Sidebar() {
                 >
 
                   <button
-                    onClick={() =>
-                      actualizarConfiguracion(usuario, {
-                        unread: !ajustes.unread
-                      })
-                    }
+                    onClick={() => actualizarConfiguracion(usuario, {
+                      archived: !ajustes.archived
+                    })}
                   >
-                    {ajustes.unread
-                      ? "Marcar como leído"
-                      : "Marcar como no leído"}
+                    {ajustes.archived ? "Desarchivar chat" : "Archivar chat"}
                   </button>
 
                   <button
-                    onClick={() =>
-                      actualizarConfiguracion(usuario, {
-                        archived: !ajustes.archived
-                      })
-                    }
+                    onClick={() => actualizarConfiguracion(usuario, {
+                      muted: !ajustes.muted
+                    })}
                   >
-                    {ajustes.archived
-                      ? "Desarchivar conversación"
-                      : "Archivar conversación"}
+                    {ajustes.muted ? "Activar notificaciones" : "Silenciar notificaciones"}
+                  </button>
+
+                  <button
+                    onClick={() => actualizarConfiguracion(usuario, {
+                      pinned: !ajustes.pinned
+                    })}
+                  >
+                    {ajustes.pinned ? "Desfijar chat" : "Fijar chat"}
+                  </button>
+
+                  <button
+                    onClick={() => actualizarConfiguracion(usuario, {
+                      unread: !ajustes.unread
+                    })}
+                  >
+                    {ajustes.unread ? "Marcar como leído" : "Marcar como no leído"}
+                  </button>
+
+                  <button
+                    onClick={() => actualizarConfiguracion(usuario, {
+                      favorite: !ajustes.favorite
+                    })}
+                  >
+                    {ajustes.favorite ? "Quitar de favoritos" : "Añadir a favoritos"}
                   </button>
 
                   <button
                     onClick={() => {
-                      const confirmar = window.confirm(
-                        "¿Querés ocultar esta conversación de tu lista? Los mensajes del otro usuario no se borrarán."
-                      );
-
-                      if (confirmar) {
-                        actualizarConfiguracion(usuario, {
-                          deleted: true
-                        });
-                      }
+                      setMenuAbierto(null);
+                      dispatch({ type: "SELECT_CHAT", payload: null });
                     }}
                   >
-                    Eliminar conversación
+                    Cerrar chat
                   </button>
 
                   <button
-                    onClick={() => {
-                      const confirmar = window.confirm(
-                        ajustes.blocked
-                          ? "¿Querés desbloquear este contacto?"
-                          : "¿Querés bloquear este contacto?"
-                      );
-
-                      if (confirmar) {
-                        actualizarConfiguracion(usuario, {
-                          blocked: !ajustes.blocked
-                        });
-                      }
-                    }}
+                    className="sidebar-menu-peligro"
+                    onClick={() => confirmarAccionContacto(usuario, {
+                      titulo: "Eliminar conversación",
+                      mensaje: "¿Querés ocultar esta conversación de tu lista? Los mensajes del otro usuario no se borrarán.",
+                      texto: "Eliminar",
+                      cambios: { deleted: true }
+                    })}
                   >
-                    {ajustes.blocked
-                      ? "Desbloquear contacto"
-                      : "Bloquear contacto"}
+                    Eliminar chat
                   </button>
 
+                  <button
+                    className="sidebar-menu-peligro"
+                    onClick={() => confirmarAccionContacto(usuario, {
+                      titulo: ajustes.blocked ? "Desbloquear contacto" : "Bloquear contacto",
+                      mensaje: ajustes.blocked
+                        ? "¿Querés desbloquear este contacto?"
+                        : "¿Querés bloquear este contacto?",
+                      texto: ajustes.blocked ? "Desbloquear" : "Bloquear",
+                      cambios: { blocked: !ajustes.blocked }
+                    })}
+                  >
+                    {ajustes.blocked ? "Desbloquear contacto" : "Bloquear contacto"}
+                  </button>
                 </div>
               )}
 
@@ -311,6 +358,11 @@ function Sidebar() {
         </p>
       )}
 
+      <ChatModal
+        modal={modal}
+        cerrarModal={cerrarModal}
+        confirmarModal={confirmarModal}
+      />
     </div>
   );
 }

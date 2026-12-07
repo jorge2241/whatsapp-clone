@@ -204,3 +204,38 @@
     width: 190px;
   }
 }
+/* Flecha desplegable al estilo WhatsApp Web */
+.sidebar-menu-boton {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.sidebar-contacto:hover .sidebar-menu-boton,
+.sidebar-menu-boton:focus-visible {
+  opacity: 1;
+}
+
+.sidebar-flecha-menu {
+  font-size: 22px;
+  line-height: 1;
+  transform: translateY(-2px);
+}
+
+.sidebar-menu-peligro {
+  color: #c62828 !important;
+}
+
+.sidebar-menu-peligro:hover {
+  background: #fff1f0 !important;
+}
+
+@media (max-width: 600px) {
+  .sidebar-menu-boton {
+    opacity: 1;
+  }
+}
