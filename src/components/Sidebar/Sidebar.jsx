@@ -322,10 +322,10 @@ function Sidebar() {
 
                   <button
                     onClick={() => actualizarConfiguracion(usuario, {
-                      unread: !ajustes.unread
+                      unread: false
                     })}
                   >
-                    {ajustes.unread ? "Marcar como leído" : "Marcar como no leído"}
+                    Marcar como leído
                   </button>
 
                   <button
