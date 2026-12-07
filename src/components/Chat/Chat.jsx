@@ -13,6 +13,7 @@ import MessagesList from "../MessagesList/MessagesList";
 import ImagePreview from "../ImagePreview/ImagePreview";
 import MessageInput from "../MessageInput/MessageInput";
 import EmptyChat from "../EmptyChat/EmptyChat";
+import ChatModal from "../ChatModal/ChatModal";
 
 import "./Chat.css";
 
@@ -179,53 +180,11 @@ function Chat() {
         <EmptyChat />
       )}
 
-      {/* MODAL */}
-      {modal && (
-        <div
-          className="modal-overlay"
-          onClick={cerrarModal}
-        >
-          <div
-            className="modal-contenido"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="modal-titulo"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 id="modal-titulo">
-              {modal.titulo}
-            </h3>
-
-            <p>{modal.mensaje}</p>
-
-            <div className="modal-acciones">
-
-              {modal.cancelar && (
-                <button
-                  type="button"
-                  className="modal-boton modal-cancelar"
-                  onClick={cerrarModal}
-                >
-                  {modal.cancelar}
-                </button>
-              )}
-
-              <button
-                type="button"
-                className={`modal-boton ${
-                  modal.peligro
-                    ? "modal-peligro"
-                    : "modal-confirmar"
-                }`}
-                onClick={confirmarModal}
-              >
-                {modal.confirmar}
-              </button>
-
-            </div>
-          </div>
-        </div>
-      )}
+      <ChatModal
+        modal={modal}
+        cerrarModal={cerrarModal}
+        confirmarModal={confirmarModal}
+      />
 
     </div>
   );
