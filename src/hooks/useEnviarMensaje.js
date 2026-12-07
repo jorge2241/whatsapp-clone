@@ -2,12 +2,12 @@ import { useState } from "react";
 
 import {
   collection,
-  addDoc,
-  getDocs,
-  serverTimestamp,
   doc,
-  setDoc,
   getDoc,
+  getDocs,
+  setDoc,
+  serverTimestamp,
+  writeBatch,
 } from "firebase/firestore";
 
 import { db } from "../servicios/firebase";
@@ -53,6 +53,7 @@ function useEnviarMensaje({
     setEnviando(true);
 
     try {
+      // 1. Identificar el destino.
       const chatRef = doc(db, "chats", chatId);
       const solicitudRef = doc(db, "chatRequests", chatId);
 
@@ -64,6 +65,7 @@ function useEnviarMensaje({
       if (chatSnapshot.exists()) {
         destino = "chats";
         destinoRef = chatRef;
+
       } else {
         const solicitudSnapshot = await getDoc(solicitudRef);
 
@@ -78,7 +80,9 @@ function useEnviarMensaje({
               "Esta solicitud todavía debe ser aceptada por el destinatario."
             );
           }
+
         } else {
+          // Crear solicitud inicial.
           await setDoc(solicitudRef, {
             senderId: usuario.uid,
             senderName:
@@ -95,12 +99,8 @@ function useEnviarMensaje({
         destinoRef = solicitudRef;
       }
 
-      const mensajesRef = collection(
-        destinoRef,
-        "messages"
-      );
-
-      let nuevoMensaje;
+      // 2. Subir imagen si corresponde.
+      let imageUrl = "";
 
       if (imagen) {
         if (!subirImagen) {
@@ -109,41 +109,52 @@ function useEnviarMensaje({
           );
         }
 
-        const imageUrl = await subirImagen({
+        imageUrl = await subirImagen({
           archivo: imagen,
           destino,
           chatId,
         });
-
-        nuevoMensaje = {
-          senderId: usuario.uid,
-          senderName:
-            usuario.name || usuario.displayName || "Usuario",
-          type: "image",
-          imageUrl,
-          fileName: imagen.name,
-          text: texto,
-          createdAt: serverTimestamp(),
-        };
-      } else {
-        nuevoMensaje = {
-          senderId: usuario.uid,
-          senderName:
-            usuario.name || usuario.displayName || "Usuario",
-          type: "text",
-          text: texto,
-          createdAt: serverTimestamp(),
-        };
       }
 
+      // 3. Construir mensaje.
+      const nuevoMensaje = {
+        senderId: usuario.uid,
+        senderName:
+          usuario.name || usuario.displayName || "Usuario",
+        type: imagen ? "image" : "text",
+        text: texto,
+        ...(imagen && {
+          imageUrl,
+          fileName: imagen.name,
+        }),
+        createdAt: serverTimestamp(),
+      };
+
+      // 4. Preparar información de conversación.
       const ultimoMensaje = imagen
         ? texto.trim()
-          ? `📷 ${texto}` 
+          ? `📷 ${texto.trim()}` 
           : "📷 Imagen"
         : texto;
 
-      let mensajeIdGuardado = null;
+      const datosConversacion = {
+        participants: [
+          usuario.uid,
+          otroUsuarioId,
+        ].sort(),
+        lastMessage: ultimoMensaje,
+        lastMessageSender: usuario.uid,
+        lastMessageAt: serverTimestamp(),
+      };
 
+      let mensajeIdGuardado;
+
+      const mensajesRef = collection(
+        destinoRef,
+        "messages"
+      );
+
+      // 5. Establecer la comunicación inicial.
       if (destino === "chatRequests") {
         const mensajesExistentes = await getDocs(mensajesRef);
 
@@ -153,77 +164,78 @@ function useEnviarMensaje({
             nuevoMensaje,
           });
 
-          if (!resultado.publicado) {
-            throw new Error(
-              "El primer mensaje ya fue publicado. Actualizá la conversación."
-            );
+          if (resultado.publicado) {
+            mensajeIdGuardado = resultado.mensajeId;
+
+          } else {
+            // Otro envío publicó primero.
+            // Este mensaje se guarda como posterior.
+            mensajeIdGuardado = await guardarMensajePosterior();
           }
 
-          mensajeIdGuardado = resultado.mensajeId;
         } else {
-          const mensajeGuardado = await addDoc(
-            mensajesRef,
-            nuevoMensaje
-          );
-
-          mensajeIdGuardado = mensajeGuardado.id;
+          mensajeIdGuardado = await guardarMensajePosterior();
         }
+
       } else {
-        const mensajeGuardado = await addDoc(
-          mensajesRef,
-          nuevoMensaje
-        );
-
-        mensajeIdGuardado = mensajeGuardado.id;
+        mensajeIdGuardado = await guardarMensajePosterior();
       }
 
-      await setDoc(
-        destinoRef,
-        {
-          participants: [
-            usuario.uid,
-            otroUsuarioId,
-          ].sort(),
-          lastMessage: ultimoMensaje,
-          lastMessageSender: usuario.uid,
-          lastMessageAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
+      // 6. Actualizar inmediatamente la interfaz.
+      setMensajesGuardados((prev) => {
+        const actuales =
+          prev.chatId === chatId ? prev.items : [];
 
-      // Actualizar inmediatamente la pantalla.
-      if (mensajeIdGuardado) {
-        setMensajesGuardados((prev) => {
-          const actuales =
-            prev.chatId === chatId ? prev.items : [];
+        if (
+          actuales.some(
+            (msg) => msg.id === mensajeIdGuardado
+          )
+        ) {
+          return prev;
+        }
 
-          if (
-            actuales.some(
-              (msg) => msg.id === mensajeIdGuardado
-            )
-          ) {
-            return prev;
-          }
+        return {
+          chatId,
+          items: [
+            ...actuales,
+            {
+              ...nuevoMensaje,
+              id: mensajeIdGuardado,
+              createdAt: new Date(),
+            },
+          ],
+        };
+      });
 
-          return {
-            chatId,
-            items: [
-              ...actuales,
-              {
-                ...nuevoMensaje,
-                id: mensajeIdGuardado,
-                createdAt: new Date(),
-              },
-            ],
-          };
-        });
-      }
-
+      // 7. Limpiar el formulario.
       setMensaje("");
       quitarImagen();
 
+      // Guarda mensajes posteriores y actualiza
+      // los datos de la conversación atómicamente.
+      async function guardarMensajePosterior() {
+        const mensajeRef = doc(mensajesRef);
+
+        const batch = writeBatch(db);
+
+        batch.set(mensajeRef, nuevoMensaje);
+
+        batch.set(
+          destinoRef,
+          datosConversacion,
+          { merge: true }
+        );
+
+        await batch.commit();
+
+        return mensajeRef.id;
+      }
+
     } catch (error) {
-      console.error("Error al enviar mensaje:", error);
+      console.error(
+        "Error al enviar mensaje:",
+        error
+      );
 
       alert(
         error.message ||
