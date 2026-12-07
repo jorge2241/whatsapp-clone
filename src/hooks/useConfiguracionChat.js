@@ -72,7 +72,7 @@ const useConfiguracionChat = ({
             archived: false,
             unread: false,
             blocked: false,
-            deleted: false,
+            hidden: false,
             ...configuracion,
             ...cambios,
             updatedAt: serverTimestamp(),
@@ -84,7 +84,7 @@ const useConfiguracionChat = ({
 
         if (
           cambios.archived === true ||
-          cambios.deleted === true
+          cambios.hidden === true
         ) {
           dispatch({
             type: "SELECT_CHAT",
@@ -142,17 +142,17 @@ const useConfiguracionChat = ({
     });
   }, [actualizarConfiguracion]);
 
-  // Eliminar conversación.
-  const eliminarConversacion = useCallback(() => {
+  // Ocultar conversación únicamente para el usuario actual.
+  const ocultarConversacion = useCallback(() => {
     abrirModal({
-      titulo: "Eliminar conversación",
+      titulo: "Ocultar conversación",
       mensaje:
-        "¿Querés eliminar esta conversación de tu lista? Los mensajes compartidos no se borrarán.",
-      confirmar: "Eliminar",
+        "¿Querés ocultar esta conversación de tu lista? Los mensajes y la conversación del otro usuario se conservarán.",
+      confirmar: "Ocultar",
       peligro: true,
       accion: () =>
         actualizarConfiguracion({
-          deleted: true,
+          hidden: true,
         }),
     });
   }, [abrirModal, actualizarConfiguracion]);
@@ -194,7 +194,7 @@ const useConfiguracionChat = ({
     marcarComoLeido,
     archivarConversacion,
     desarchivarConversacion,
-    eliminarConversacion,
+    ocultarConversacion,
     bloquearContacto,
   };
 };

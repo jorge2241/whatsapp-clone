@@ -60,7 +60,7 @@ function Chat() {
     marcarComoLeido,
     archivarConversacion,
     desarchivarConversacion,
-    eliminarConversacion,
+    ocultarConversacion,
     bloquearContacto,
   } = useConfiguracionChat({
     usuario,
@@ -149,7 +149,7 @@ function Chat() {
             marcarComoLeido={marcarComoLeido}
             desarchivarConversacion={desarchivarConversacion}
             archivarConversacion={archivarConversacion}
-            eliminarConversacion={eliminarConversacion}
+            ocultarConversacion={ocultarConversacion}
             bloquearContacto={bloquearContacto}
             volverAChats={volverAChats}
           />

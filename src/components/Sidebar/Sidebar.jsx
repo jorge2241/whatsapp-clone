@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { AppContext } from "../../context/AppContext";
 import Requests from "../Requests/Requests";
 
@@ -22,6 +22,7 @@ function Sidebar() {
 
   const [configuraciones, setConfiguraciones] = useState({});
   const [menuAbierto, setMenuAbierto] = useState(null);
+  const menuRef = useRef(null);
   const [mostrarArchivados, setMostrarArchivados] = useState(false);
 
   const {
@@ -68,6 +69,31 @@ function Sidebar() {
     return () => cancelar();
   }, [usuarioActual]);
 
+  // Cerrar el menú de un contacto al hacer clic fuera o pulsar Escape.
+  useEffect(() => {
+    if (menuAbierto === null) return;
+
+    const manejarClickFuera = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setMenuAbierto(null);
+      }
+    };
+
+    const manejarEscape = (event) => {
+      if (event.key === "Escape") {
+        setMenuAbierto(null);
+      }
+    };
+
+    document.addEventListener("mousedown", manejarClickFuera);
+    document.addEventListener("keydown", manejarEscape);
+
+    return () => {
+      document.removeEventListener("mousedown", manejarClickFuera);
+      document.removeEventListener("keydown", manejarEscape);
+    };
+  }, [menuAbierto]);
+
   // Crear o actualizar un ajuste personal.
   const actualizarConfiguracion = async (usuario, cambios) => {
     if (!usuarioActual) return;
@@ -85,7 +111,7 @@ function Sidebar() {
           archived: false,
           unread: false,
           blocked: false,
-          deleted: false,
+          hidden: false,
           ...configuraciones[chatId],
           ...cambios,
           updatedAt: serverTimestamp()
@@ -119,7 +145,7 @@ function Sidebar() {
     const chatId = obtenerChatId(usuarioId);
     const ajustes = configuraciones[chatId] || {};
 
-    if (ajustes.deleted) return false;
+    if (ajustes.hidden || ajustes.deleted) return false; // deleted contempla ajustes antiguos.
 
     return mostrarArchivados
       ? ajustes.archived === true
@@ -251,7 +277,10 @@ function Sidebar() {
             </div>
 
             {/* MENÚ DE TRES PUNTOS */}
-            <div className="sidebar-menu-contenedor">
+            <div
+              className="sidebar-menu-contenedor"
+              ref={menuAbierto === usuarioId ? menuRef : null}
+            >
 
               <button
                 className="sidebar-menu-boton"
@@ -319,13 +348,13 @@ function Sidebar() {
                   <button
                     className="sidebar-menu-peligro"
                     onClick={() => confirmarAccionContacto(usuario, {
-                      titulo: "Eliminar conversación",
-                      mensaje: "¿Querés ocultar esta conversación de tu lista? Los mensajes del otro usuario no se borrarán.",
-                      texto: "Eliminar",
-                      cambios: { deleted: true }
+                      titulo: "Ocultar conversación",
+                      mensaje: "¿Querés ocultar esta conversación de tu lista? Los mensajes compartidos se conservarán.",
+                      texto: "Ocultar",
+                      cambios: { hidden: true }
                     })}
                   >
-                    Eliminar chat
+                    Ocultar chat
                   </button>
 
                   <button

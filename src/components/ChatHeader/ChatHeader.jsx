@@ -9,7 +9,7 @@ function ChatHeader({
   marcarComoLeido,
   desarchivarConversacion,
   archivarConversacion,
-  eliminarConversacion,
+  ocultarConversacion,
   bloquearContacto,
   volverAChats
 }) {
@@ -132,10 +132,10 @@ function ChatHeader({
               type="button"
               className="chat-menu-opcion"
               onClick={() =>
-                ejecutarOpcion(eliminarConversacion)
+                ejecutarOpcion(ocultarConversacion)
               }
             >
-              Eliminar conversación
+              Ocultar conversación
             </button>
 
             <button
