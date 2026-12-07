@@ -7,7 +7,7 @@ import {
   getDocs,
   query,
   orderBy,
-  writeBatch,
+  runTransaction,
   serverTimestamp,
 } from "firebase/firestore";
 
@@ -76,86 +76,115 @@ function Requests() {
 
       const solicitudRef = doc(db, "chatRequests", chatId);
 
-      const mensajesPendientesRef = collection(
-        solicitudRef,
-        "messages"
-      );
+      // La aceptación y el traslado se realizan en una transacción.
+      // Así, los envíos posteriores que también actualizan el documento
+      // de solicitud fuerzan un reintento y no quedan fuera del traslado.
+      await runTransaction(db, async (transaction) => {
+        const solicitudSnapshot =
+          await transaction.get(solicitudRef);
 
-      const consultaMensajes = query(
-        mensajesPendientesRef,
-        orderBy("createdAt", "asc")
-      );
+        if (!solicitudSnapshot.exists()) {
+          throw new Error(
+            "La solicitud ya no está disponible."
+          );
+        }
 
-      const mensajesPendientes = await getDocs(
-        consultaMensajes
-      );
+        const datosSolicitud = solicitudSnapshot.data();
 
-      if (mensajesPendientes.empty) {
-        throw new Error(
-          "La solicitud no contiene mensajes."
-        );
-      }
+        if (datosSolicitud.receiverId !== state.user.uid) {
+          throw new Error(
+            "Esta solicitud no pertenece al usuario actual."
+          );
+        }
 
-      const chatRef = doc(db, "chats", chatId);
+        if (datosSolicitud.status !== "pending") {
+          throw new Error(
+            "Esta solicitud ya fue procesada."
+          );
+        }
 
-      const ultimoMensajeDoc =
-        mensajesPendientes.docs[
-          mensajesPendientes.docs.length - 1
-        ];
-
-      const ultimoMensaje = ultimoMensajeDoc.data();
-
-      const batch = writeBatch(db);
-
-      batch.set(
-        chatRef,
-        {
-          participants: [
-            state.user.uid,
-            solicitud.senderId,
-          ].sort(),
-
-          lastMessage:
-            ultimoMensaje.type === "image"
-              ? ultimoMensaje.text?.trim()
-                ?`📷 ${ultimoMensaje.text.trim()}` 
-                : "📷 Imagen"
-              : ultimoMensaje.text || ultimoMensaje.texto || "",
-
-          lastMessageSender: ultimoMensaje.senderId,
-
-          lastMessageAt:
-            ultimoMensaje.createdAt ||
-            serverTimestamp(),
-        },
-        { merge: true }
-      );
-
-      // Trasladar todos los mensajes pendientes.
-      mensajesPendientes.docs.forEach((mensajeDoc) => {
-        const mensajeDestinoRef = doc(
-          db,
-          "chats",
-          chatId,
-          "messages",
-          mensajeDoc.id
+        const mensajesPendientesRef = collection(
+          solicitudRef,
+          "messages"
         );
 
-        batch.set(
-          mensajeDestinoRef,
-          mensajeDoc.data()
+        const consultaMensajes = query(
+          mensajesPendientesRef,
+          orderBy("createdAt", "asc")
         );
 
-        batch.delete(mensajeDoc.ref);
+        // Firestore Web no permite consultar una colección mediante
+        // transaction.get(query). Leemos los mensajes después de leer
+        // el documento padre. Cada envío pendiente actualiza ese padre
+        // en su propia transacción; si hay concurrencia, la escritura
+        // de aceptación entra en conflicto y Firestore reintenta este
+        // callback, volviendo a consultar los mensajes.
+        const mensajesPendientes =
+          await getDocs(consultaMensajes);
+
+        if (mensajesPendientes.empty) {
+          throw new Error(
+            "La solicitud todavía no tiene un primer mensaje. Esperá a que termine de enviarse y volvé a intentarlo."
+          );
+        }
+
+        const chatRef = doc(db, "chats", chatId);
+
+        const ultimoMensajeDoc =
+          mensajesPendientes.docs[
+            mensajesPendientes.docs.length - 1
+          ];
+
+        const ultimoMensaje = ultimoMensajeDoc.data();
+
+        transaction.set(
+          chatRef,
+          {
+            participants: [
+              state.user.uid,
+              datosSolicitud.senderId,
+            ].sort(),
+
+            lastMessage:
+              ultimoMensaje.type === "image"
+                ? ultimoMensaje.text?.trim()
+                  ? `📷 ${ultimoMensaje.text.trim()}`
+                  : "📷 Imagen"
+                : ultimoMensaje.text || ultimoMensaje.texto || "",
+
+            lastMessageSender: ultimoMensaje.senderId,
+
+            lastMessageAt:
+              ultimoMensaje.createdAt ||
+              serverTimestamp(),
+          },
+          { merge: true }
+        );
+
+        // Trasladar todos los mensajes pendientes en la misma
+        // transacción que marca la solicitud como aceptada.
+        mensajesPendientes.docs.forEach((mensajeDoc) => {
+          const mensajeDestinoRef = doc(
+            db,
+            "chats",
+            chatId,
+            "messages",
+            mensajeDoc.id
+          );
+
+          transaction.set(
+            mensajeDestinoRef,
+            mensajeDoc.data()
+          );
+
+          transaction.delete(mensajeDoc.ref);
+        });
+
+        transaction.update(solicitudRef, {
+          status: "accepted",
+          acceptedAt: serverTimestamp(),
+        });
       });
-
-      // Marcar la solicitud como aceptada.
-      batch.update(solicitudRef, {
-        status: "accepted",
-        acceptedAt: serverTimestamp(),
-      });
-
-      await batch.commit();
 
       // Abrir la conversación.
       dispatch({

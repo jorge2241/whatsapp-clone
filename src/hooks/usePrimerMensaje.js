@@ -61,6 +61,18 @@ const usePrimerMensaje = () => {
 
             const solicitud = solicitudSnapshot.data();
 
+            // Si ya fue aceptada, el primer mensaje tuvo que existir
+            // para que Requests pudiera completar la aceptación. En ese
+            // caso, el mensaje nuevo debe guardarse en chats.
+            if (solicitud.status === "accepted") {
+              return {
+                publicado: false,
+                yaExistia: true,
+                solicitudAceptada: true,
+                mensajeId: null
+              };
+            }
+
             if (solicitud.status !== "pending") {
               throw new Error(
                 "La solicitud ya no está pendiente."
@@ -129,4 +141,3 @@ const usePrimerMensaje = () => {
 };
 
 export default usePrimerMensaje;
-
